@@ -5,6 +5,11 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="theme-color" content="#2563eb">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="default">
+  <meta name="apple-mobile-web-app-title" content="VidyaOS">
+  <link rel="manifest" href="/manifest.webmanifest">
+  <link rel="apple-touch-icon" href="/images/app-icon-192.png">
   <title>VidyaOS | UGIP Nainital — Institutional Sign In</title>
   <meta name="description"
     content="Sign in to VidyaOS at Government Polytechnic Nainital (UGIP) — Institutional Campus & Academic Management System.">
@@ -970,45 +975,55 @@
       <!-- Tab Content: PC & Desktop -->
       <div class="download-tab-panel" id="download-panel-pc" style="display:none;">
         <div class="platform-card-badge pc-badge" style="background:#eff6ff; color:#1d4ed8; border:1px solid #bfdbfe;">
-          <span>● Windows PC &amp; Desktop</span>
-          <span>Native WebView Client</span>
+          <span>● Windows &amp; Linux (Tauri)</span>
+          <span>macOS (PWA)</span>
         </div>
-        <h4 class="platform-title">VidyaOS Desktop Client (Windows &amp; PC)</h4>
-        <p class="platform-desc">Run VidyaOS directly on your PC with high performance, native WebView rendering, and ultra-low RAM usage (&lt; 35MB RAM).</p>
+        <h4 class="platform-title">VidyaOS Desktop Client &amp; Web App</h4>
+        <p class="platform-desc">Install the native Tauri desktop app on Windows (.exe / .msi) and Linux (.AppImage / .deb), or install VidyaOS as a standalone Web App (PWA) on macOS.</p>
 
         <div class="download-features-list">
           <div class="feature-item">
             <span class="feature-check">✓</span>
-            <span><strong>Native WebView2 Engine:</strong> Fast, hardware-accelerated, uses 85% less memory than Electron</span>
+            <span><strong>Windows &amp; Linux (Tauri):</strong> Native WebView engine with ~85% less memory than Electron</span>
           </div>
           <div class="feature-item">
             <span class="feature-check">✓</span>
-            <span><strong>Portable Desktop Package:</strong> No complicated setup, click and run</span>
+            <span><strong>macOS &amp; Browser PWA:</strong> Standalone app window via Safari <em>Add to Dock</em> or Chrome/Edge Install</span>
           </div>
           <div class="feature-item">
             <span class="feature-check">✓</span>
-            <span><strong>Unified Codebase:</strong> Identical full UI/UX and keyboard shortcuts</span>
+            <span><strong>Unified Cloud Sync:</strong> Connects directly to VidyaOS Cloud with full keyboard shortcuts</span>
           </div>
         </div>
 
-        <div style="display:flex; flex-direction:column; gap:8px; width:100%; margin-top:8px;">
-          <a href="https://github.com/onebotyt/VidyaOS/releases/latest/download/VidyaOS-PC-Portable.zip" class="download-primary-btn" download style="background:linear-gradient(135deg, #1d4ed8, #2563eb); color:#ffffff; font-weight:700;">
-            <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
-              <rect width="20" height="14" x="2" y="3" rx="2"></rect>
-              <line x1="8" x2="16" y1="21" y2="21"></line>
-              <line x1="12" x2="12" y1="17" y2="21"></line>
-            </svg>
-            <span>Download VidyaOS PC Client (.zip)</span>
-          </a>
+        <div id="mac-pwa-steps" class="ios-install-steps" style="display:none;">
+          <div class="ios-step-row">
+            <div class="ios-step-number">1</div>
+            <div class="ios-step-text">
+              <strong>Install on macOS (No Sideloading Needed)</strong>
+              <span>In Safari click <strong>File → Add to Dock…</strong>, or in Chrome/Edge click the <strong>Install VidyaOS</strong> icon in the address bar.</span>
+            </div>
+          </div>
+        </div>
 
-          <a href="https://github.com/onebotyt/VidyaOS/releases/latest/download/VidyaOS.apk" class="download-primary-btn" download style="background:#f8fafc; color:#0f172a; border:1px solid #cbd5e1; font-weight:600;">
+        <div style="display:flex; flex-direction:column; gap:8px; width:100%; margin-top:4px;">
+          <button type="button" id="btn-download-desktop" class="download-primary-btn" onclick="downloadDesktopApp()" style="background:linear-gradient(135deg, #1d4ed8, #2563eb); color:#ffffff; font-weight:700;">
             <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
               <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path>
               <polyline points="7 10 12 15 17 10"></polyline>
               <line x1="12" y1="15" x2="12" y2="3"></line>
             </svg>
-            <span>Download VidyaOS.apk (Android Mobile)</span>
-          </a>
+            <span id="desktop-download-label">Download Desktop App</span>
+          </button>
+
+          <button type="button" id="btn-install-pwa" class="download-primary-btn" onclick="installPwaApp()" style="display:none; background:#f8fafc; color:#0f172a; border:1px solid #cbd5e1; font-weight:600;">
+            <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+              <rect width="20" height="14" x="2" y="3" rx="2"></rect>
+              <line x1="8" x2="16" y1="21" y2="21"></line>
+              <line x1="12" x2="12" y1="17" y2="21"></line>
+            </svg>
+            <span id="pwa-install-label">Install as Web App (PWA)</span>
+          </button>
         </div>
       </div>
 

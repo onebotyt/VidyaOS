@@ -1,0 +1,19 @@
+{
+  "name": "VidyaOS — Institutional Campus Operating System",
+  "short_name": "VidyaOS",
+  "description": "Campus attendance, academic records, registers, and institutional management suite.",
+  "start_url": "/login/index.html",
+  "scope": "/",
+  "display": "standalone",
+  "orientation": "any",
+  "background_color": "#0f172a",
+  "theme_color": "#2563eb",
+  "icons": [
+    {
+      "src": "/images/app-icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any maskable"
+    }
+  ]
+}

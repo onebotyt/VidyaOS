@@ -25,7 +25,7 @@
   let currentDetailFacultyId = null;
   let facultyRosterFilter = null;
 
-  const esc = (s) => (s == null ? '' : String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;'));
+  const esc = (s) => (s == null ? '' : String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;'));
   
   const notify = (msg, type = 'info') => {
     if (typeof showToast === 'function') showToast(msg, type);

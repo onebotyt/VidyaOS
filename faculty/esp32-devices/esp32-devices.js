@@ -40,7 +40,8 @@ function escHtml(str) {
     .replace(/&/g, '&amp;')
     .replace(/</g, '&lt;')
     .replace(/>/g, '&gt;')
-    .replace(/"/g, '&quot;');
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
 }
 
 // ─── WebAudio 5V Passive Piezoelectric Buzzer Synthesizer ──────────────────
@@ -487,7 +488,7 @@ function updateKpiCards(devices, students) {
 
   if (activeDev) {
     const isOnline = Boolean(activeDev.is_online);
-    const volts = activeDev.battery_voltage != null ? Number(activeDev.battery_voltage).toFixed(2) + 'V' : (isOnline ? '7.85V' : '--V');
+    const volts = activeDev.battery_voltage != null ? Number(activeDev.battery_voltage).toFixed(2) + 'V' : (isOnline ? '3.95V' : '--V');
     const pct = activeDev.battery_pct != null ? `${activeDev.battery_pct}%` : (isOnline ? '84%' : '--%');
     if (kpiBatt) kpiBatt.textContent = `${volts} (${pct})`;
 
@@ -497,7 +498,7 @@ function updateKpiCards(devices, students) {
         battTag.className = 'esp-pill-tag';
         battTag.style.color = 'var(--status-absent)';
       } else if (activeDev.battery_pct != null) {
-        battTag.textContent = '7.4V Pack';
+        battTag.textContent = '3.7V 2P Pack';
         battTag.className = 'esp-pill-tag green';
         battTag.style.color = '';
       } else {
@@ -552,7 +553,7 @@ function renderDevicesList(devices) {
 
   wrap.innerHTML = devices.map(d => {
     const isSelected = Number(d.id) === Number(selectedDeviceId);
-    const volts = d.battery_voltage ? Number(d.battery_voltage).toFixed(2) : '7.85';
+    const volts = d.battery_voltage ? Number(d.battery_voltage).toFixed(2) : '3.95';
     const battPct = d.battery_pct != null ? d.battery_pct : 84;
     const secretPreview = d.secret_key ? `${d.secret_key.slice(0, 10)}...${d.secret_key.slice(-6)}` : 'AES-256 Configured';
     const devUid = d.device_uid || d.device_uuid || 'ESP32-IT-LAB-01';
@@ -580,20 +581,20 @@ function renderDevicesList(devices) {
 
         <div class="esp-dev-metrics" style="margin-bottom:0.35rem;">
           <div class="esp-dev-metric">
-            <span class="m-lbl">Battery Power</span>
+            <span class="m-lbl">Battery</span>
             <span class="m-val">${battPct}% (${volts}V)</span>
           </div>
           <div class="esp-dev-metric">
-            <span class="m-lbl">Network Status</span>
+            <span class="m-lbl">Network</span>
             <span class="m-val">${isOnline ? 'Connected' : 'Standby'}</span>
           </div>
           <div class="esp-dev-metric">
-            <span class="m-lbl">Unsynced Records</span>
-            <span class="m-val">${d.offline_queue_count || 0} Pending</span>
+            <span class="m-lbl">Pending</span>
+            <span class="m-val">${d.offline_queue_count || 0}</span>
           </div>
           <div class="esp-dev-metric">
-            <span class="m-lbl">Enrolled Students</span>
-            <span class="m-val">${d.enrolled_count || 0} Students</span>
+            <span class="m-lbl">Enrolled</span>
+            <span class="m-val">${d.enrolled_count || 0}</span>
           </div>
         </div>
       </article>
@@ -921,6 +922,8 @@ function onSelectEnrollStudent(studentId) {
   const step3 = document.getElementById('step-pill-3');
 
   if (!student) {
+    const chipEl = document.getElementById('enroll-student-chip');
+    if (chipEl) chipEl.style.display = 'flex';
     if (initialsEl) initialsEl.textContent = '--';
     if (nameEl) nameEl.textContent = 'No Student Selected';
     if (metaEl) metaEl.textContent = 'Select a student above or click Enroll from vault table below';
@@ -928,6 +931,8 @@ function onSelectEnrollStudent(studentId) {
       statusPill.className = 'esp-status-pill offline';
       statusPill.textContent = 'WAITING SELECTION';
     }
+    const idCard = document.getElementById('enroll-student-id-card');
+    if (idCard) idCard.style.display = 'none';
     if (removeBtn) removeBtn.style.display = 'none';
     if (visualBox) visualBox.className = 'esp-hardware-bezel';
     if (step1) step1.className = 'step-pill active';
@@ -961,6 +966,42 @@ function onSelectEnrollStudent(studentId) {
 
   if (removeBtn) {
     removeBtn.style.display = isEnrolled ? 'inline-flex' : 'none';
+  }
+
+  // Update Student Biometric ID Card (and hide redundant compact chip)
+  const chipEl = document.getElementById('enroll-student-chip');
+  const idCard = document.getElementById('enroll-student-id-card');
+  if (idCard) {
+    if (chipEl) chipEl.style.display = 'none';
+    idCard.style.display = 'block';
+    const idDept = document.getElementById('id-card-dept');
+    const idAvatar = document.getElementById('id-card-avatar');
+    const idName = document.getElementById('id-card-name');
+    const idStatus = document.getElementById('id-card-status');
+    const idRoll = document.getElementById('id-card-roll');
+    const idSid = document.getElementById('id-card-sid');
+    const idUbter = document.getElementById('id-card-ubter');
+    const idCohort = document.getElementById('id-card-cohort');
+    const idSlot = document.getElementById('id-card-slot');
+
+    if (idDept) idDept.textContent = espOverviewData.department?.code || espOverviewData.department?.name || 'DEPT';
+    if (idAvatar) {
+      if (student.avatar_url || student.profile_photo) {
+        idAvatar.innerHTML = `<img src="${escHtml(student.avatar_url || student.profile_photo)}" alt="${escHtml(student.full_name)}">`;
+      } else {
+        idAvatar.textContent = initials;
+      }
+    }
+    if (idName) idName.textContent = student.full_name || 'Student';
+    if (idStatus) {
+      idStatus.className = `esp-status-pill ${isEnrolled ? 'online' : 'offline'}`;
+      idStatus.textContent = isEnrolled ? 'REGISTERED' : 'PENDING';
+    }
+    if (idRoll) idRoll.textContent = student.class_roll_no ? `#${student.class_roll_no}` : '—';
+    if (idSid) idSid.textContent = student.registration_no || student.official_enrollment_no || '—';
+    if (idUbter) idUbter.textContent = student.ubter_roll_no || '—';
+    if (idCohort) idCohort.textContent = cohort;
+    if (idSlot) idSlot.textContent = student.biometric_slot ? `Slot #${student.biometric_slot}` : 'Slot: Auto-Assign';
   }
 
   if (step1) step1.className = 'step-pill completed';

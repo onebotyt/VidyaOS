@@ -395,11 +395,6 @@ function openSpreadsheetEditorFromHome() {
   window.location.href = `/faculty/sheets/editor.html${targetGroupId ? '?groupId=' + targetGroupId : ''}`;
 }
 
-function triggerExcelImport() {
-  const targetGroupId = S.groupId || (S.allGroups?.[0]?.id) || '';
-  window.location.href = `/faculty/sheets/editor.html?action=import${targetGroupId ? '&groupId=' + targetGroupId : ''}`;
-}
-
 function openSubjectSheetDirect(groupId, sheetKeyOrIdx, clickedEl) {
   const targetGroup = groupId || S.groupId || (S.allGroups?.[0]?.id);
   let sheetKey = sheetKeyOrIdx;

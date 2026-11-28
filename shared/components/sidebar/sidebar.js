@@ -34,10 +34,11 @@
     faculty: [
       { key: 'dashboard', label: 'Dashboard', shortLabel: 'Home', href: '/faculty/dashboard/index.html', icon: 'home' },
       { key: 'classes', label: 'Classroom', shortLabel: 'Classes', href: '/faculty/classes/index.html', icon: 'classes' },
-      { key: 'records', label: 'Student Records', shortLabel: 'Records', href: '/faculty/student-records/index.html', icon: 'registers' },
+      { key: 'registers', label: 'Attendance Registers', shortLabel: 'Registers', href: '/faculty/registers/index.html', icon: 'registers' },
       { key: 'sheets', label: 'Sheet Studio', shortLabel: 'Sheets', href: '/faculty/sheets/index.html', icon: 'sheets' },
       { key: 'leaves', label: 'Leave Request', shortLabel: 'Leave', href: '/faculty/leave-approvals/index.html', icon: 'leaves' },
-      { key: 'students', label: 'Students Management', shortLabel: 'Students', href: '/faculty/students/index.html', icon: 'students' },
+      { key: 'students', label: 'Students & Records', shortLabel: 'Students', href: '/faculty/students/index.html', icon: 'students' },
+      { key: 'hod-archive', label: 'Alumni Archive', shortLabel: 'Alumni', href: '/faculty/hod-archive/index.html', icon: 'registers' },
       { key: 'faculty', label: 'Faculty Management', shortLabel: 'Faculty', href: '/faculty/faculty/index.html', icon: 'faculty', hodOnly: true },
       { key: 'esp32', label: 'ESP32 Biometric Terminals', shortLabel: 'ESP32', href: '/faculty/esp32-devices/index.html', icon: 'settings' },
       { key: 'timetable', label: 'Timetable', shortLabel: 'Timetable', href: '/faculty/timetable/index.html', icon: 'timetable' },
@@ -71,8 +72,8 @@
     faculty: [
       { key: 'dashboard', label: 'Home', href: '/faculty/dashboard/index.html', icon: 'home' },
       { key: 'classes', label: 'Classes', href: '/faculty/classes/index.html', icon: 'classes' },
-      { key: 'records', label: 'Records', href: '/faculty/student-records/index.html', icon: 'registers' },
       { key: 'students', label: 'Students', href: '/faculty/students/index.html', icon: 'students' },
+      { key: 'hod-archive', label: 'Alumni', href: '/faculty/hod-archive/index.html', icon: 'registers' },
       { key: 'settings', label: 'Settings', href: '/faculty/settings/index.html', icon: 'settings' }
     ],
     student: [
@@ -247,6 +248,7 @@
         isActive = currentPath.endsWith(item.href) ||
           currentPath.endsWith(item.href.replace('.html', '')) ||
           currentPath.includes(`/${item.key}/`) ||
+          (item.key === 'students' && currentPath.includes('/faculty/student-records')) ||
           (item.key === 'dashboard' && (currentPath.endsWith('/dashboard') || currentPath.endsWith('/dashboard/index.html') || currentPath.endsWith(`/${role}/`)));
       }
 

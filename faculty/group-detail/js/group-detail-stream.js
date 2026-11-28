@@ -313,8 +313,8 @@
 
   function sanitizeStreamHtml(str) {
     if (!str) return '';
-    const temp = document.createElement('div');
-    temp.innerHTML = str;
+    const doc = new DOMParser().parseFromString(String(str), 'text/html');
+    const temp = doc.body;
     const allowed = new Set(['B', 'STRONG', 'I', 'EM', 'U', 'S', 'UL', 'OL', 'LI', 'P', 'BR', 'A', 'DIV', 'SPAN']);
 
     function clean(node) {
@@ -328,8 +328,8 @@
             const attrs = Array.from(child.attributes);
             for (const attr of attrs) {
               if (child.tagName === 'A' && attr.name.toLowerCase() === 'href') {
-                const href = attr.value.trim();
-                if (href.startsWith('javascript:') || href.startsWith('data:')) {
+                const href = attr.value.trim().toLowerCase();
+                if (href.startsWith('javascript:') || href.startsWith('data:') || href.startsWith('vbscript:')) {
                   child.removeAttribute(attr.name);
                 } else {
                   child.setAttribute('target', '_blank');

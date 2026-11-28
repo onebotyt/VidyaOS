@@ -1009,6 +1009,17 @@ async function submitGooglePasswordLink() {
 }
 
 window.addEventListener('message', (event) => {
+  const allowedOrigins = [
+    window.location.origin,
+    'http://localhost:3000',
+    'http://127.0.0.1:3000',
+    'https://vidyaos-pink.vercel.app'
+  ];
+  if (typeof API_BASE_URL === 'string' && API_BASE_URL.startsWith('http')) {
+    try { allowedOrigins.push(new URL(API_BASE_URL).origin); } catch {}
+  }
+  if (!allowedOrigins.includes(event.origin)) return;
+
   if (event.data?.type === 'GOOGLE_REQUIRE_PASSWORD_LINK') {
     openGoogleLinkPwdModal(event.data.payload);
     return;
@@ -1149,12 +1160,145 @@ if (document.readyState === 'loading') {
   hideApkButtonsInNativeApp();
 }
 
-// ── Download App Modal Handlers (Android APK & iOS PWA) ──
+// ── Download App Modal Handlers (Desktop Tauri, PWA, Android APK & iOS PWA) ──
+let deferredPwaPrompt = null;
+if ('serviceWorker' in navigator && (window.location.protocol === 'https:' || window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1')) {
+  navigator.serviceWorker.register('/sw.js').catch(() => {});
+}
+window.addEventListener('beforeinstallprompt', (e) => {
+  e.preventDefault();
+  deferredPwaPrompt = e;
+  const pwaBtn = document.getElementById('btn-install-pwa');
+  if (pwaBtn && detectDesktopOs() !== 'macos') {
+    pwaBtn.style.display = 'flex';
+  }
+});
+
+function detectDesktopOs() {
+  const ua = (navigator.userAgent || '').toLowerCase();
+  const plat = ((navigator.userAgentData && navigator.userAgentData.platform) || navigator.platform || '').toLowerCase();
+  if (plat.includes('mac') || ua.includes('mac os')) return 'macos';
+  if (plat.includes('linux') || ua.includes('x11') || (ua.includes('linux') && !ua.includes('android'))) return 'linux';
+  return 'windows';
+}
+
+function getDefaultDesktopLabel(os) {
+  if (os === 'macos') return 'Install Mac Web App (PWA)';
+  if (os === 'linux') return 'Download for Linux (.AppImage)';
+  return 'Download for Windows (.exe)';
+}
+
+let desktopAssetPromise = null;
+async function resolveDesktopReleaseAsset(os) {
+  if (os === 'macos') return null;
+  if (window.__vidyaDesktopAssetCache && window.__vidyaDesktopAssetCache[os]) {
+    return window.__vidyaDesktopAssetCache[os];
+  }
+  const extsByOs = {
+    windows: ['-setup.exe', '.exe', '.msi'],
+    linux: ['.AppImage', '.deb']
+  };
+  const exts = extsByOs[os] || extsByOs.windows;
+
+  const res = await fetch('https://api.github.com/repos/onebotyt/VidyaOS/releases?per_page=15', {
+    headers: { 'Accept': 'application/vnd.github.v3+json' }
+  });
+  if (!res.ok) return null;
+  const releases = await res.json();
+  if (!Array.isArray(releases)) return null;
+
+  for (const rel of releases) {
+    const assets = Array.isArray(rel.assets) ? rel.assets : [];
+    for (const ext of exts) {
+      const match = assets.find(a =>
+        a && typeof a.name === 'string' &&
+        a.name.endsWith(ext) &&
+        !a.name.endsWith('.sig') &&
+        a.browser_download_url
+      );
+      if (match) {
+        window.__vidyaDesktopAssetCache = window.__vidyaDesktopAssetCache || {};
+        window.__vidyaDesktopAssetCache[os] = match;
+        return match;
+      }
+    }
+  }
+  return null;
+}
+
+async function installPwaApp() {
+  const macSteps = document.getElementById('mac-pwa-steps');
+  const pwaLabel = document.getElementById('pwa-install-label');
+  if (deferredPwaPrompt) {
+    try {
+      deferredPwaPrompt.prompt();
+      const choice = await deferredPwaPrompt.userChoice;
+      deferredPwaPrompt = null;
+      if (choice && choice.outcome === 'accepted' && pwaLabel) {
+        pwaLabel.textContent = '✓ Installed as Web App';
+      }
+      return;
+    } catch (_) {}
+  }
+  if (macSteps) {
+    macSteps.style.display = 'flex';
+  }
+}
+
+async function downloadDesktopApp() {
+  const os = detectDesktopOs();
+  if (os === 'macos') {
+    await installPwaApp();
+    return;
+  }
+
+  const btn = document.getElementById('btn-download-desktop');
+  const label = document.getElementById('desktop-download-label');
+  const defaultText = getDefaultDesktopLabel(os);
+
+  if (btn) btn.disabled = true;
+  if (label) label.textContent = 'Preparing direct download...';
+
+  try {
+    const asset = await (desktopAssetPromise || resolveDesktopReleaseAsset(os));
+    if (asset && asset.browser_download_url) {
+      if (label) label.textContent = `Downloading ${asset.name}...`;
+      const a = document.createElement('a');
+      a.href = asset.browser_download_url;
+      a.setAttribute('download', asset.name || '');
+      a.style.display = 'none';
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      setTimeout(() => {
+        if (label) label.textContent = defaultText;
+        if (btn) btn.disabled = false;
+      }, 1800);
+      return;
+    }
+  } catch (_) {}
+
+  if (label) label.textContent = 'Opening GitHub Releases...';
+  window.open('https://github.com/onebotyt/VidyaOS/releases', '_blank', 'noopener,noreferrer');
+  setTimeout(() => {
+    if (label) label.textContent = defaultText;
+    if (btn) btn.disabled = false;
+  }, 1500);
+}
+
 function openDownloadAppModal(defaultPlatform) {
   const modal = document.getElementById('download-app-modal');
   if (modal) {
     modal.style.display = 'flex';
     document.body.classList.add('modal-open');
+    const os = detectDesktopOs();
+    const label = document.getElementById('desktop-download-label');
+    if (label) label.textContent = getDefaultDesktopLabel(os);
+    const macSteps = document.getElementById('mac-pwa-steps');
+    if (macSteps) macSteps.style.display = os === 'macos' ? 'flex' : 'none';
+    const pwaBtn = document.getElementById('btn-install-pwa');
+    if (pwaBtn) pwaBtn.style.display = (os !== 'macos' && deferredPwaPrompt) ? 'flex' : 'none';
+    desktopAssetPromise = resolveDesktopReleaseAsset(os).catch(() => null);
     const platformToSelect = defaultPlatform || (window.innerWidth <= 768 ? 'android' : 'pc');
     switchDownloadTab(platformToSelect);
   }
@@ -1227,6 +1371,8 @@ document.addEventListener('keydown', (e) => {
 window.openDownloadAppModal = openDownloadAppModal;
 window.closeDownloadAppModal = closeDownloadAppModal;
 window.switchDownloadTab = switchDownloadTab;
+window.downloadDesktopApp = downloadDesktopApp;
+window.installPwaApp = installPwaApp;
 window.copyCurrentWebUrl = copyCurrentWebUrl;
 
 /* ══════════════════════════════════════════════════════════════

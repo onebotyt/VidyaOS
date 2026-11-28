@@ -19,14 +19,22 @@
   }
 
   let allStudents = [];
+  let historicalStudents = null;
+  let defaultCurrentSessionId = '';
   let pendingStudents = [];
   let trashStudents = [];
   let selectedTrashIds = new Set();
   let currentYearFilter = 'ALL';
   let studentRegOpen = false;
   let currentDetailStudentId = null;
+  let workSearchDebounce = null;
 
-  const esc = (s) => (s == null ? '' : String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;'));
+  const esc = (s) => (s == null ? '' : String(s)
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;'));
   const notify = (msg, type = 'info') => {
     if (typeof showToast === 'function') showToast(msg, type);
     else alert(msg);
@@ -71,15 +79,44 @@
     return await res.json();
   }
 
-  // 1. Initial Load
+  // 1. Initial Load & Deep-Link Unified Routing (?search=, ?dossier=)
   async function init() {
     setupEventListeners();
+    const urlParams = new URLSearchParams(window.location.search);
+    const searchQuery = urlParams.get('search');
+    const searchEl = document.getElementById('student-search');
+    if (searchQuery && searchEl) {
+      searchEl.value = searchQuery;
+      updateSearchClearBtn();
+    }
+
+    const targetDossier = urlParams.get('dossier');
+    const expandAcademic = urlParams.get('tab') === 'records' && !targetDossier;
+
     await Promise.all([
       loadStudentsRoster(),
       loadPendingStudents(),
       loadTrashStudents(),
-      loadRegistrationStatus()
+      loadRegistrationStatus(),
+      (async () => {
+        if (window.vidyaRecordsStudio?.ensureFiltersLoaded) {
+          const defaultSessId = await window.vidyaRecordsStudio.ensureFiltersLoaded();
+          defaultCurrentSessionId = defaultSessId ? String(defaultSessId) : '';
+        }
+      })()
     ]);
+
+    if (expandAcademic && typeof window.toggleAdvancedFilters === 'function') {
+      window.toggleAdvancedFilters(true);
+    }
+
+    if (searchQuery) {
+      await syncRecordsQuery();
+    }
+
+    if (targetDossier && typeof window.openStudentDossier === 'function') {
+      window.openStudentDossier(Number(targetDossier));
+    }
   }
 
   // 2. Fetch Data
@@ -228,7 +265,7 @@
     renderTable();
   }
 
-  // 4. Render Table (Minimal: PC = Avatar, RollNo, RegNo, Enrollment, Student Name, Actions)
+  // 4. Render Unified Table (Single Page: Cohort Lifecycle + Academic Dossiers & Exports)
   function renderTable() {
     const tbody = document.getElementById('students-tbody');
     const searchVal = (document.getElementById('student-search')?.value || '').toLowerCase().trim();
@@ -237,47 +274,74 @@
 
     // Toggle table header based on Trash mode
     const isTrash = currentYearFilter === 'TRASH';
+    const isPending = currentYearFilter === 'PENDING';
     const thRetention = document.getElementById('th-retention');
     const thEnrollment = document.getElementById('th-enrollment');
     const thReg = document.getElementById('th-reg');
     const thTrashCheck = document.getElementById('th-trash-check');
     const thActions = document.getElementById('th-actions');
     const theadTr = document.getElementById('stu-thead-tr');
+    const rosterCountEl = document.getElementById('stu-roster-count');
+    const cohortTagEl = document.getElementById('rec-active-cohort-tag');
 
     if (theadTr) theadTr.classList.toggle('trash-active', isTrash);
     if (thRetention) thRetention.style.display = isTrash ? '' : 'none';
     if (thEnrollment) thEnrollment.style.display = isTrash ? 'none' : '';
     if (thReg) thReg.style.display = isTrash ? 'none' : '';
     if (thTrashCheck) thTrashCheck.style.display = isTrash ? '' : 'none';
-    if (thActions) thActions.style.width = isTrash ? '150px' : '65px';
+    if (thActions) thActions.style.width = isTrash ? '150px' : (isPending ? '86px' : '65px');
 
     updateTrashBulkBar();
 
     if (isTrash) {
+      if (rosterCountEl) rosterCountEl.textContent = `Showing ${trashStudents.length} trashed student${trashStudents.length === 1 ? '' : 's'}`;
+      if (cohortTagEl) cohortTagEl.textContent = '30-Day Trash Bin';
       renderTrashTable(tbody, searchVal);
       return;
     }
 
-    if (currentYearFilter === 'PENDING') {
+    if (isPending) {
+      if (rosterCountEl) rosterCountEl.textContent = `Showing ${pendingStudents.length} pending application${pendingStudents.length === 1 ? '' : 's'}`;
+      if (cohortTagEl) cohortTagEl.textContent = 'Pending Verification';
       renderPendingTable(tbody, searchVal);
       return;
     }
 
-    let list = allStudents;
+    let list = historicalStudents !== null ? [...historicalStudents] : [...allStudents];
+    const semFilter = document.getElementById('filter-semester')?.value || '';
+    const statusFilter = document.getElementById('filter-status')?.value || 'active';
 
-    // Tab Filters
-    if (currentYearFilter === 'INACTIVE') {
-      list = list.filter(s => s.enrollment_status === 'TRANSFERRED' || s.enrollment_status === 'WITHDRAWN' || s.enrollment_status === 'INACTIVE');
-    } else if (currentYearFilter !== 'ALL') {
-      const targetYr = parseInt(currentYearFilter, 10);
-      list = list.filter(s => {
-        const isEnrolled = (s.enrollment_status || 'ENROLLED') === 'ENROLLED';
-        const y = parseInt(s.year || Math.ceil((s.semester || 1) / 2), 10);
-        return isEnrolled && y === targetYr;
-      });
+    if (historicalStudents === null) {
+      // Pill & Academic Status Filtering on active roster dataset
+      if (currentYearFilter === 'INACTIVE') {
+        list = list.filter(s => ['TRANSFERRED', 'WITHDRAWN', 'INACTIVE'].includes((s.enrollment_status || s.status || '').toUpperCase()));
+      } else if (statusFilter === 'transferred') {
+        list = list.filter(s => (s.enrollment_status || s.status || '').toUpperCase() === 'TRANSFERRED');
+      } else if (statusFilter === 'withdrawn') {
+        list = list.filter(s => (s.enrollment_status || s.status || '').toUpperCase() === 'WITHDRAWN');
+      } else if (statusFilter === 'inactive') {
+        list = list.filter(s => ['TRANSFERRED', 'WITHDRAWN', 'INACTIVE'].includes((s.enrollment_status || s.status || '').toUpperCase()));
+      } else if (statusFilter === 'all') {
+        if (currentYearFilter !== 'ALL') {
+          const targetYr = parseInt(currentYearFilter, 10);
+          list = list.filter(s => parseInt(s.year || s.current_year || Math.ceil((s.semester || s.current_semester || 1) / 2), 10) === targetYr);
+        }
+      } else {
+        // Default active filter (plus optional Year pill)
+        list = list.filter(s => (s.enrollment_status || s.status || 'ENROLLED').toUpperCase() === 'ENROLLED');
+        if (currentYearFilter !== 'ALL') {
+          const targetYr = parseInt(currentYearFilter, 10);
+          list = list.filter(s => parseInt(s.year || s.current_year || Math.ceil((s.semester || s.current_semester || 1) / 2), 10) === targetYr);
+        }
+      }
+
+      if (semFilter) {
+        const targetSem = parseInt(semFilter, 10);
+        list = list.filter(s => parseInt(s.semester || s.current_semester || 0, 10) === targetSem);
+      }
     }
 
-    // Live search
+    // Live search across demographics & IDs
     if (searchVal) {
       list = list.filter(s =>
         (s.full_name || '').toLowerCase().includes(searchVal) ||
@@ -286,6 +350,20 @@
         (s.registration_no || '').toLowerCase().includes(searchVal) ||
         (s.email || '').toLowerCase().includes(searchVal)
       );
+    }
+
+    if (rosterCountEl) {
+      rosterCountEl.textContent = `Showing ${list.length} student${list.length === 1 ? '' : 's'}`;
+    }
+    if (cohortTagEl) {
+      const parts = [];
+      if (currentYearFilter === 'INACTIVE') parts.push('Inactive');
+      else if (currentYearFilter !== 'ALL') parts.push(`Year ${currentYearFilter}`);
+      if (semFilter) parts.push(`Sem ${semFilter}`);
+      const batchVal = document.getElementById('filter-batch')?.value;
+      if (batchVal) parts.push(`Batch ${batchVal}`);
+      if (historicalStudents !== null && parts.length === 0) parts.push('Filtered Session');
+      cohortTagEl.textContent = parts.length ? parts.join(' • ') : 'All Cohorts';
     }
 
     if (list.length === 0) {
@@ -301,27 +379,33 @@
 
     tbody.innerHTML = list.map((st, idx) => {
       const roll = st.class_roll_no || st.roll_number || (idx + 1);
-      const enrollFormatted = formatEnrollmentDisplay(st.ubter_roll_no || st.official_enrollment_no, st.enrollment_no_status, true);
+      const enrollVal = st.ubter_roll_no || st.official_enrollment_no;
+      const enrollFormatted = formatEnrollmentDisplay(enrollVal, st.enrollment_no_status, true);
       const regFormatted = formatRegistrationDisplay(st.registration_no, true);
       const name = st.full_name || 'Student';
-      const studentId = st.student_id || st.id;
-      const isInactive = st.enrollment_status === 'TRANSFERRED' || st.enrollment_status === 'WITHDRAWN';
+      const studentId = Number(st.student_id || st.id);
+      const rawStatus = (st.enrollment_status || st.status || 'ENROLLED').toUpperCase();
+      const isInactive = rawStatus === 'TRANSFERRED' || rawStatus === 'WITHDRAWN' || rawStatus === 'INACTIVE';
+      const semNum = st.semester || st.current_semester || (st.year ? (st.year * 2 - 1) : 1);
+
       const initials = getInitials(name);
       const avatarContent = st.profile_photo
-        ? `<img src="${esc(st.profile_photo)}" alt="${esc(name)}" class="stu-avatar-img" onerror="this.parentElement.textContent='${initials}'">`
+        ? `<img src="${esc(st.profile_photo)}" alt="${esc(name)}" class="stu-avatar-img" onerror="this.parentElement.textContent='${esc(initials)}'">`
         : initials;
 
       let statusChip = '';
-      if (st.enrollment_status === 'TRANSFERRED') {
+      if (rawStatus === 'TRANSFERRED') {
         statusChip = `<span class="stu-status-chip transferred">Transferred</span>`;
-      } else if (st.enrollment_status === 'WITHDRAWN') {
+      } else if (rawStatus === 'WITHDRAWN') {
         statusChip = `<span class="stu-status-chip withdrawn">Withdrawn</span>`;
+      } else if (rawStatus === 'INACTIVE') {
+        statusChip = `<span class="stu-status-chip withdrawn">Inactive</span>`;
       }
 
       return `
         <tr class="stu-table-row" onclick="viewStudentDetails(${studentId})" style="cursor: pointer;">
           <td class="col-avatar" style="text-align: center;">
-            <div class="stu-avatar" title="View ${esc(name)}'s Dossier">
+            <div class="stu-avatar" title="View ${esc(name)}'s Profile">
               ${avatarContent}
             </div>
           </td>
@@ -341,9 +425,9 @@
                   ${statusChip}
                 </div>
                 <div class="stu-mobile-sub-row">
-                  ${st.official_enrollment_no ? `<span class="stu-meta-code">${esc(st.official_enrollment_no)}</span>` : (st.registration_no ? `<span class="stu-meta-code">${esc(st.registration_no)}</span>` : '<span class="stu-meta-code pending">Roll Pending</span>')}
+                  ${enrollVal ? `<span class="stu-meta-code">${esc(enrollVal)}</span>` : (st.registration_no ? `<span class="stu-meta-code">${esc(st.registration_no)}</span>` : '<span class="stu-meta-code pending">Roll Pending</span>')}
                   <span class="stu-meta-dot">&bull;</span>
-                  <span class="stu-meta-sem">Sem ${st.semester || (st.year ? (st.year * 2 - 1) : 1)}</span>
+                  <span class="stu-meta-sem">Sem ${semNum}</span>
                 </div>
               </div>
             </div>
@@ -351,7 +435,7 @@
           <td onclick="event.stopPropagation()">
             <div class="stu-actions-cell">
               <div class="stu-menu-wrap">
-                <button type="button" class="btn-kebab" title="Actions" onclick="toggleStudentMenu(event, ${studentId})">
+                <button type="button" class="btn-kebab" title="Actions" aria-label="Actions" onclick="toggleStudentMenu(event, ${studentId})">
                   <svg width="15" height="15" viewBox="0 0 24 24" fill="currentColor">
                     <circle cx="12" cy="5" r="2"></circle>
                     <circle cx="12" cy="12" r="2"></circle>
@@ -361,12 +445,33 @@
                 <div class="stu-dropdown-menu" id="stu-menu-${studentId}">
                   <button type="button" class="stu-menu-item" onclick="viewStudentDetails(${studentId})">
                     <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"></path><circle cx="12" cy="12" r="3"></circle></svg>
-                    <span>View Details</span>
+                    <span>View Profile</span>
                   </button>
                   <button type="button" class="stu-menu-item" onclick="openEditStudentModal(${studentId})">
                     <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"></path><path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z"></path></svg>
                     <span>Edit Student</span>
                   </button>
+                  <button type="button" class="stu-menu-item" onclick="openDossierFromRoster(${studentId})">
+                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path><polyline points="14 2 14 8 20 8"></polyline><line x1="16" y1="13" x2="8" y2="13"></line></svg>
+                    <span>Academic Dossier</span>
+                  </button>
+                  <button type="button" class="stu-menu-item" onclick="closeAllMenus(); window.quickExportStudentProfile && window.quickExportStudentProfile(${studentId}, 'pdf')">
+                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"></path><circle cx="12" cy="7" r="4"></circle></svg>
+                    <span>Export Bio-Data</span>
+                  </button>
+                  <button type="button" class="stu-menu-item" onclick="closeAllMenus(); window.quickExportStudent && window.quickExportStudent(${studentId}, 'excel')">
+                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path><polyline points="14 2 14 8 20 8"></polyline></svg>
+                    <span>Export Dossier (.xlsx)</span>
+                  </button>
+                  <button type="button" class="stu-menu-item" onclick="closeAllMenus(); window.quickExportStudent && window.quickExportStudent(${studentId}, 'doc')">
+                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"></path><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"></path></svg>
+                    <span>Export Dossier (.doc)</span>
+                  </button>
+                  <button type="button" class="stu-menu-item" onclick="closeAllMenus(); window.quickExportStudent && window.quickExportStudent(${studentId}, 'pdf')">
+                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="6 9 6 2 18 2 18 9"></polyline><path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"></path><rect x="6" y="14" width="12" height="8"></rect></svg>
+                    <span>Print Dossier (PDF)</span>
+                  </button>
+                  <div class="stu-menu-divider"></div>
                   ${isInactive ? `
                   <button type="button" class="stu-menu-item" onclick="reactivateStudentAction(${studentId}, '${esc(name)}')">
                     <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="1 4 1 10 7 10"></polyline><path d="M3.51 15a9 9 0 1 0 2.13-9.36L1 10"></path></svg>
@@ -443,7 +548,7 @@
       const isChecked = selectedTrashIds.has(studentId);
       const initials = getInitials(name);
       const avatarContent = st.profile_photo
-        ? `<img src="${esc(st.profile_photo)}" alt="${esc(name)}" class="stu-avatar-img" onerror="this.parentElement.textContent='${initials}'">`
+        ? `<img src="${esc(st.profile_photo)}" alt="${esc(name)}" class="stu-avatar-img" onerror="this.parentElement.textContent='${esc(initials)}'">`
         : initials;
 
       return `
@@ -554,33 +659,56 @@
     `}).join('');
   }
 
-  // 7. 3-Dot Dropdown Menu Handlers with Auto Drop-Up Flipping
+  // 7. 3-Dot Dropdown Menu Handlers with Dynamic Viewport Placement (Zero Clipping)
+  function resetStuMenuStyles(menu) {
+    menu.classList.remove('show', 'drop-up');
+    menu.style.position = '';
+    menu.style.top = '';
+    menu.style.bottom = '';
+    menu.style.left = '';
+    menu.style.right = '';
+    menu.style.zIndex = '';
+  }
+
   function toggleStudentMenu(e, id) {
     if (e) {
       e.preventDefault();
       e.stopPropagation();
     }
     const menu = document.getElementById(`stu-menu-${id}`);
-    const btn = e.currentTarget || e.target.closest('.btn-kebab');
+    const btn = e?.currentTarget || e?.target?.closest('.btn-kebab');
     const isAlreadyOpen = menu?.classList.contains('show');
     closeAllMenus();
 
     if (menu && !isAlreadyOpen) {
       if (btn) {
         const rect = btn.getBoundingClientRect();
+        menu.style.position = 'fixed';
+        menu.style.right = `${Math.max(12, window.innerWidth - rect.right)}px`;
+        menu.style.left = 'auto';
+        menu.style.bottom = 'auto';
+        menu.style.zIndex = '100050';
+        menu.classList.add('show');
+
+        const menuHeight = menu.offsetHeight || 290;
         const spaceBelow = window.innerHeight - rect.bottom;
-        if (spaceBelow < 175) {
-          menu.classList.add('drop-up');
-        } else {
+        const spaceAbove = rect.top;
+
+        if (spaceBelow >= menuHeight + 8 || spaceBelow >= spaceAbove) {
           menu.classList.remove('drop-up');
+          menu.style.top = `${Math.min(window.innerHeight - menuHeight - 12, rect.bottom + 4)}px`;
+        } else {
+          menu.classList.add('drop-up');
+          menu.style.top = `${Math.max(12, rect.top - menuHeight - 4)}px`;
         }
+      } else {
+        menu.classList.add('show');
       }
-      menu.classList.add('show');
     }
   }
 
   function closeAllMenus() {
-    document.querySelectorAll('.stu-dropdown-menu.show').forEach(m => m.classList.remove('show'));
+    document.querySelectorAll('.stu-dropdown-menu.show').forEach(resetStuMenuStyles);
   }
 
   // 8. View Student Dossier Modal
@@ -605,261 +733,297 @@
     }
   }
 
-  function switchDetailTab(tabName) {
-    document.querySelectorAll('#detail-modal-tabs .stu-modal-tab').forEach(tab => {
-      if (tab.dataset.tab === tabName) {
-        tab.classList.add('active');
-      } else {
-        tab.classList.remove('active');
-      }
-    });
-
-    const panels = ['profile', 'academic', 'attendance', 'contact'];
-    panels.forEach(p => {
-      const panelEl = document.getElementById(`detail-tab-${p}`);
-      if (panelEl) {
-        if (p === tabName) {
-          panelEl.style.display = 'flex';
-          panelEl.classList.add('active');
-        } else {
-          panelEl.style.display = 'none';
-          panelEl.classList.remove('active');
-        }
-      }
-    });
+  // 8. Unified Filter Sync, Coursework Search & GlobalProfileModal Integration
+  function getUnifiedFilterState() {
+    const session = document.getElementById('filter-session')?.value || '';
+    const sem = document.getElementById('filter-semester')?.value || '';
+    const batch = document.getElementById('filter-batch')?.value || '';
+    const statusSelectVal = document.getElementById('filter-status')?.value || 'active';
+    const search = (document.getElementById('student-search')?.value || '').trim();
+    const yr = ['1', '2', '3'].includes(currentYearFilter) ? currentYearFilter : '';
+    const effectiveStatus = currentYearFilter === 'INACTIVE' ? 'inactive' : statusSelectVal;
+    return { session_id: session, year: yr, semester: sem, batch, status: effectiveStatus, search };
   }
 
-  // ── Unified Student Profile & Edit Modal (Single Modal Architecture) ──
-  function setStudentModalEditMode(isEdit) {
-    const modal = document.getElementById('modal-student-details');
-    if (!modal) return;
-
-    const prefixEl = document.getElementById('detail-modal-mode-prefix');
-    if (prefixEl) {
-      prefixEl.textContent = isEdit ? 'Edit Student Profile:' : 'Student Profile:';
-    }
-
-    // Toggle view vs edit elements
-    modal.querySelectorAll('.stu-view-mode').forEach(el => {
-      el.style.display = isEdit ? 'none' : '';
-    });
-    modal.querySelectorAll('.stu-edit-mode').forEach(el => {
-      el.style.display = isEdit ? '' : 'none';
-    });
-    modal.querySelectorAll('.stu-edit-indicator').forEach(el => {
-      el.style.display = isEdit ? 'inline' : 'none';
-    });
-
-    const footerView = document.getElementById('stu-footer-view');
-    const footerEdit = document.getElementById('stu-footer-edit');
-    if (footerView) footerView.style.display = isEdit ? 'none' : 'flex';
-    if (footerEdit) footerEdit.style.display = isEdit ? 'flex' : 'none';
-
-    const alertBox = document.getElementById('edit-stu-alert');
-    if (alertBox) { alertBox.style.display = 'none'; alertBox.textContent = ''; }
-    const enrollErr = document.getElementById('edit-stu-enroll-error');
-    if (enrollErr) enrollErr.textContent = '';
-    const rollErr = document.getElementById('edit-stu-roll-error');
-    if (rollErr) rollErr.textContent = '';
-
-    if (isEdit) {
-      switchDetailTab('profile');
-      document.getElementById('edit-stu-name')?.focus();
-    }
+  function isHistoricalAcademicOverride(f) {
+    const sessionDiffers = Boolean(f.session_id) && f.session_id !== defaultCurrentSessionId;
+    return Boolean(sessionDiffers || f.semester || f.batch);
   }
 
-  function viewStudentDetails(id, startInEdit = false) {
-    closeAllMenus();
-    const st = allStudents.find(s => (s.student_id || s.id) === id);
-    if (!st) {
-      notify('Student record not found.', 'danger');
+  function updateFilterCountBadge() {
+    const f = getUnifiedFilterState();
+    let count = 0;
+    if (f.session_id && f.session_id !== defaultCurrentSessionId) count++;
+    if (f.semester) count++;
+    if (f.batch) count++;
+    if (f.status && f.status !== 'active') count++;
+    const badge = document.getElementById('rec-active-filters-badge');
+    const btn = document.getElementById('btn-toggle-filters');
+    if (badge) {
+      badge.textContent = count;
+      badge.style.display = count > 0 ? 'inline-flex' : 'none';
+    }
+    if (btn) btn.classList.toggle('has-active-filters', count > 0);
+  }
+
+  function updateSearchClearBtn() {
+    const val = document.getElementById('student-search')?.value || '';
+    const clearBtn = document.getElementById('stu-search-clear-btn');
+    if (clearBtn) clearBtn.style.display = val.trim() ? 'inline-flex' : 'none';
+  }
+
+  async function syncRecordsQuery() {
+    if (currentYearFilter === 'TRASH' || currentYearFilter === 'PENDING') {
+      const secRecords = document.getElementById('sec-showing-records');
+      if (secRecords) secRecords.style.display = 'none';
       return;
     }
 
-    currentDetailStudentId = id;
-    const modal = document.getElementById('modal-student-details');
-    if (!modal) return;
+    const f = getUnifiedFilterState();
+    updateFilterCountBadge();
 
-    const roll = (st.class_roll_no != null && String(st.class_roll_no) !== '') ? String(st.class_roll_no) : (st.roll_number != null ? String(st.roll_number) : '—');
-    const yr = st.year || (st.semester ? Math.ceil(st.semester / 2) : 1);
-    const sem = st.semester ? `Sem ${st.semester}` : '';
-    const pct = typeof st.attendance_pct === 'number' ? `${st.attendance_pct.toFixed(0)}%` : '100%';
-    const initials = getInitials(st.full_name);
-    const isPharma = isPharmaDept(st.department_name || st.department_code);
+    const needHistorical = isHistoricalAcademicOverride(f);
+    const needWorkSearch = Boolean(f.search);
 
-    // Common header / avatar
-    document.getElementById('detail-stu-avatar').textContent = initials;
-    document.getElementById('detail-stu-name').textContent = st.full_name || 'Student';
+    if (!needHistorical && !needWorkSearch) {
+      historicalStudents = null;
+      const secRecords = document.getElementById('sec-showing-records');
+      if (secRecords) secRecords.style.display = 'none';
+      renderTable();
+      return;
+    }
 
-    // View mode display values
-    const displayNameEl = document.getElementById('detail-stu-display-name');
-    if (displayNameEl) displayNameEl.textContent = st.full_name || '—';
-
-    document.getElementById('detail-stu-roll').textContent = roll;
-    document.getElementById('detail-stu-cohort').textContent = sem ? `${sem} (Year ${yr})` : `Year ${yr}`;
-
-    const academicCohortEl = document.getElementById('detail-academic-cohort');
-    if (academicCohortEl) academicCohortEl.textContent = `Year ${yr} • ${sem || 'Sem ' + (yr * 2 - 1)}`;
-
-    const progEl = document.getElementById('detail-academic-prog');
-    if (progEl) progEl.textContent = isPharma ? '2-Year Pharmacy Diploma (D.Pharm)' : '3-Year Polytechnic Engineering Diploma';
-
-    const enrollEl = document.getElementById('detail-stu-enroll');
-    if (enrollEl) {
-      const enrollVal = st.ubter_roll_no || st.official_enrollment_no;
-      if (enrollVal && String(enrollVal).trim() !== '' && st.enrollment_no_status !== 'Not Assigned') {
-        enrollEl.innerHTML = `<span style="font-family: var(--font-family-mono); color: var(--color-primary); font-weight: 700;">${esc(enrollVal)}</span>`;
+    if (window.vidyaRecordsStudio?.loadRecordsQuery) {
+      const result = await window.vidyaRecordsStudio.loadRecordsQuery(f);
+      if (needHistorical) {
+        historicalStudents = result?.students || [];
       } else {
-        enrollEl.innerHTML = `<span class="stu-badge-unassigned">Not Assigned</span>`;
+        historicalStudents = null;
       }
+      renderTable();
+    }
+  }
+
+  async function onUnifiedAcademicFilterChange() {
+    updateFilterCountBadge();
+    await syncRecordsQuery();
+  }
+
+  async function resetUnifiedFilters() {
+    const sessSelect = document.getElementById('filter-session');
+    const semSelect = document.getElementById('filter-semester');
+    const batchSelect = document.getElementById('filter-batch');
+    const statusSelect = document.getElementById('filter-status');
+    const searchEl = document.getElementById('student-search');
+
+    if (sessSelect) sessSelect.value = defaultCurrentSessionId || '';
+    if (semSelect) semSelect.value = '';
+    if (batchSelect) batchSelect.value = '';
+    if (statusSelect) statusSelect.value = 'active';
+    if (searchEl) searchEl.value = '';
+    historicalStudents = null;
+    updateSearchClearBtn();
+
+    document.querySelectorAll('.stu-pill').forEach(b => b.classList.remove('active'));
+    document.querySelector('.stu-pill[data-year="ALL"]')?.classList.add('active');
+    currentYearFilter = 'ALL';
+
+    updateFilterCountBadge();
+    const secRecords = document.getElementById('sec-showing-records');
+    if (secRecords) secRecords.style.display = 'none';
+    renderTable();
+  }
+
+  function clearUnifiedSearch() {
+    const searchEl = document.getElementById('student-search');
+    if (searchEl) searchEl.value = '';
+    updateSearchClearBtn();
+    syncRecordsQuery();
+  }
+
+  function buildSemesterOptionsList(deptName) {
+    const maxSem = isPharmaDept(deptName) ? 4 : 6;
+    const opts = [];
+    for (let sem = 1; sem <= maxSem; sem++) {
+      opts.push({ value: sem, label: `Sem ${sem} (Year ${Math.ceil(sem / 2)})` });
+    }
+    return opts;
+  }
+
+  async function openDossierFromRoster(studentId) {
+    closeAllMenus();
+    if (typeof window.openStudentDossier === 'function') {
+      await window.openStudentDossier(studentId);
+    }
+  }
+
+  async function viewStudentDetails(idOrStudent, startInEdit = false) {
+    closeAllMenus();
+    const isObj = idOrStudent && typeof idOrStudent === 'object';
+    const studentId = Number(isObj ? (idOrStudent.student_id || idOrStudent.id) : idOrStudent);
+    let st = allStudents.find(s => Number(s.student_id || s.id) === studentId)
+      || (historicalStudents || []).find(s => Number(s.student_id || s.id) === studentId)
+      || (isObj ? idOrStudent : null);
+
+    if (!st && studentId) {
+      try {
+        const dossierRes = await api(`/student-records/${studentId}/dossier`);
+        if (dossierRes && dossierRes.success && dossierRes.data?.profile) {
+          const p = dossierRes.data.profile;
+          st = {
+            student_id: p.id,
+            full_name: p.full_name,
+            official_enrollment_no: p.official_enrollment_no,
+            ubter_roll_no: p.ubter_roll_no || p.official_enrollment_no,
+            registration_no: p.registration_no,
+            class_roll_no: p.class_roll_no,
+            semester: p.current_semester,
+            year: p.current_year,
+            department_id: p.department_id,
+            department_name: p.department_name,
+            department_code: p.department_code,
+            enrollment_status: p.status || 'ENROLLED',
+            email: p.email,
+            phone: p.phone,
+            attendance_pct: 100
+          };
+        }
+      } catch (_) { }
     }
 
-    document.getElementById('detail-stu-reg').textContent = st.registration_no || '—';
-    document.getElementById('detail-stu-att').textContent = pct;
-    const attStatusEl = document.getElementById('detail-att-status');
-    if (attStatusEl) {
-      const numPct = typeof st.attendance_pct === 'number' ? st.attendance_pct : 100;
-      attStatusEl.textContent = numPct >= 75 ? 'Regular (Good Standing)' : 'At Risk (< 75% Threshold)';
+    if (!st) {
+      notify('Student record not found.', 'error');
+      return;
     }
 
-    document.getElementById('detail-stu-dept').textContent = st.department_name || st.department_code || 'Information Technology';
-    document.getElementById('detail-stu-email').textContent = st.email || '—';
-    document.getElementById('detail-stu-phone').textContent = st.phone || '—';
+    currentDetailStudentId = studentId;
+    if (typeof window.GlobalProfileModal?.open !== 'function') {
+      notify('Profile modal component failed to load.', 'error');
+      return;
+    }
 
-    // Status badge (view mode)
-    const statusBadge = document.getElementById('detail-stu-status-badge');
-    const isInactive = st.enrollment_status === 'TRANSFERRED' || st.enrollment_status === 'WITHDRAWN';
-    if (statusBadge) {
-      if (st.enrollment_status === 'TRANSFERRED') {
-        statusBadge.className = 'stu-compact-display-val transferred stu-view-mode';
-        statusBadge.textContent = 'Transferred';
-      } else if (st.enrollment_status === 'WITHDRAWN') {
-        statusBadge.className = 'stu-compact-display-val withdrawn stu-view-mode';
-        statusBadge.textContent = 'Withdrawn';
-      } else {
-        statusBadge.className = 'stu-compact-display-val enrolled stu-view-mode';
-        statusBadge.textContent = 'Enrolled (Active)';
+    const semNum = st.semester || st.current_semester || (st.year ? st.year * 2 - 1 : 1);
+    const yrNum = st.year || st.current_year || Math.ceil(semNum / 2);
+    const pctText = typeof st.attendance_pct === 'number'
+      ? `${st.attendance_pct.toFixed(0)}% Att.`
+      : (typeof st.attendance_percentage === 'number' ? `${Number(st.attendance_percentage).toFixed(0)}% Att.` : '');
+    const deptName = st.department_name || st.department_code || 'Department';
+    const rawEnroll = st.ubter_roll_no || st.official_enrollment_no || '';
+    const isUnassigned = !rawEnroll || rawEnroll === 'Not Assigned' || st.enrollment_no_status === 'Not Assigned';
+
+    window.GlobalProfileModal.open({
+      type: 'STUDENT',
+      title: 'Student Profile',
+      mode: startInEdit ? 'edit' : 'view',
+      allowIdentifierNotAvailable: true,
+      canEditEmail: true,
+      canEditDepartment: false,
+      canEdit: currentYearFilter !== 'TRASH',
+      semesterOptions: buildSemesterOptionsList(deptName),
+      statusOptions: [
+        { value: 'ENROLLED', label: '🟢 Active' },
+        { value: 'TRANSFERRED', label: '🟡 Transferred' },
+        { value: 'WITHDRAWN', label: '🔴 Withdrawn' }
+      ],
+      data: {
+        id: studentId,
+        name: st.full_name || 'Student',
+        identifierLabel: 'UBTER Roll No',
+        identifier: isUnassigned ? '' : rawEnroll,
+        identifierNotAvailable: isUnassigned,
+        classRollNo: st.class_roll_no != null ? String(st.class_roll_no) : (st.roll_number != null ? String(st.roll_number) : ''),
+        registrationNo: st.registration_no || '',
+        email: st.email || '',
+        phone: st.phone || '',
+        departmentId: st.department_id || '',
+        departmentName: deptName,
+        departmentCode: st.department_code || '',
+        departmentDisplay: pctText ? `${deptName} (${pctText})` : deptName,
+        semester: semNum,
+        year: yrNum,
+        academicValue: `Sem ${semNum} (Year ${yrNum})`,
+        status: (st.enrollment_status || st.status || 'ENROLLED').toUpperCase(),
+        avatarUrl: st.profile_photo || null
+      },
+      validate: (payload) => {
+        if (!payload.identifierNotAvailable) {
+          const cleanEnroll = String(payload.identifier || '').replace(/\D/g, '');
+          if (!/^\d{11}$/.test(cleanEnroll)) {
+            return 'UBTER Roll Number must be exactly 11 numeric digits (0-9), or check "Not Avail.".';
+          }
+        }
+        if (payload.classRollNo && !/^\d{1,2}$/.test(String(payload.classRollNo).trim())) {
+          return 'Class Roll Number must be numeric and maximum 2 digits.';
+        }
+        if (payload.phone && !/^\d{10}$/.test(String(payload.phone).trim())) {
+          return 'Phone Number must be a valid 10-digit mobile number.';
+        }
+        return null;
+      },
+      onOpenDossier: () => openDossierFromRoster(studentId),
+      onSave: async (payload) => {
+        const cleanEnroll = payload.identifierNotAvailable ? null : String(payload.identifier || '').replace(/\D/g, '');
+        const parsedRoll = payload.classRollNo ? parseInt(String(payload.classRollNo).trim(), 10) : null;
+        const semVal = Number(payload.semester || semNum);
+
+        const res = await api(`/hod/students/${studentId}`, {
+          method: 'PUT',
+          body: JSON.stringify({
+            full_name: payload.name,
+            ubter_roll_no: cleanEnroll,
+            official_enrollment_no: cleanEnroll,
+            enrollment_not_available: payload.identifierNotAvailable,
+            registration_no: payload.registrationNo ? String(payload.registrationNo).trim().toUpperCase() : null,
+            class_roll_no: parsedRoll,
+            semester: semVal,
+            email: payload.email ? String(payload.email).trim() : null,
+            phone: payload.phone ? String(payload.phone).trim() : null,
+            enrollment_status: payload.status
+          })
+        });
+
+        if (!res || !res.success) {
+          throw new Error(res?.error?.message || 'Failed to update student details.');
+        }
+
+        const idx = allStudents.findIndex(s => Number(s.student_id || s.id) === studentId);
+        if (idx !== -1) {
+          allStudents[idx].full_name = payload.name;
+          allStudents[idx].ubter_roll_no = cleanEnroll;
+          allStudents[idx].official_enrollment_no = cleanEnroll;
+          allStudents[idx].enrollment_no_status = payload.identifierNotAvailable ? 'Not Assigned' : 'ASSIGNED';
+          allStudents[idx].registration_no = payload.registrationNo ? String(payload.registrationNo).trim().toUpperCase() : null;
+          allStudents[idx].class_roll_no = parsedRoll;
+          allStudents[idx].semester = semVal;
+          allStudents[idx].year = Math.ceil(semVal / 2);
+          allStudents[idx].email = payload.email ? String(payload.email).trim() : null;
+          allStudents[idx].phone = payload.phone ? String(payload.phone).trim() : null;
+          allStudents[idx].enrollment_status = payload.status;
+        }
+
+        notify('Student details updated successfully.', 'success');
+        updateCounts();
+        renderTable();
+        if (window.vidyaRecordsStudio?.reloadIfLoaded) {
+          window.vidyaRecordsStudio.reloadIfLoaded();
+        }
+        return {
+          identifier: payload.identifierNotAvailable ? '' : cleanEnroll,
+          identifierNotAvailable: payload.identifierNotAvailable,
+          academicValue: `Sem ${semVal} (Year ${Math.ceil(semVal / 2)})`,
+          departmentDisplay: pctText ? `${deptName} (${pctText})` : deptName
+        };
       }
-    }
-
-    // Toggle view footer action buttons
-    const btnTransfer = document.getElementById('detail-btn-transfer');
-    const btnWithdraw = document.getElementById('detail-btn-withdraw');
-    const btnReactivate = document.getElementById('detail-btn-reactivate');
-    if (btnTransfer) btnTransfer.style.display = isInactive ? 'none' : '';
-    if (btnWithdraw) btnWithdraw.style.display = isInactive ? 'none' : '';
-    if (btnReactivate) btnReactivate.style.display = isInactive ? '' : 'none';
-
-    // Populate Edit Inputs
-    document.getElementById('edit-stu-id').value = id;
-    const nameInput = document.getElementById('edit-stu-name');
-    if (nameInput) nameInput.value = st.full_name || '';
-
-    const statusSelect = document.getElementById('edit-stu-status');
-    if (statusSelect) {
-      if (st.is_active === 0 || st.is_active === false) {
-        statusSelect.value = (st.status === 'Withdrawn' || st.enrollment_status === 'Withdrawn') ? 'Withdrawn' : 'Transferred';
-      } else {
-        statusSelect.value = 'Active';
-      }
-    }
-
-    const chkNotAvail = document.getElementById('edit-chk-enroll-not-available');
-    const enrollInput = document.getElementById('edit-stu-enroll');
-    const enrollReq = document.getElementById('edit-stu-enroll-req');
-    const enrollHint = document.getElementById('edit-stu-enroll-hint');
-
-    const curEnrollVal = st.ubter_roll_no || st.official_enrollment_no;
-    const isUnassigned = !curEnrollVal || st.enrollment_no_status === 'Not Assigned';
-    if (chkNotAvail) chkNotAvail.checked = isUnassigned;
-
-    if (isUnassigned) {
-      if (enrollInput) {
-        enrollInput.value = '';
-        enrollInput.disabled = true;
-        enrollInput.placeholder = 'Not Assigned';
-        enrollInput.removeAttribute('required');
-      }
-      if (enrollReq) enrollReq.style.display = 'none';
-      if (enrollHint) enrollHint.textContent = 'UBTER roll number status is set to "Not Assigned".';
-    } else {
-      if (enrollInput) {
-        enrollInput.value = curEnrollVal;
-        enrollInput.disabled = false;
-        enrollInput.placeholder = '11-digit numeric UBTER roll no';
-        enrollInput.setAttribute('required', 'required');
-      }
-      if (enrollReq) enrollReq.style.display = 'inline';
-      if (enrollHint) enrollHint.textContent = 'Enter exactly 11 numeric digits (0–9).';
-    }
-
-    const regInput = document.getElementById('edit-stu-reg');
-    if (regInput) regInput.value = st.registration_no || '';
-
-    const rollInput = document.getElementById('edit-stu-roll');
-    if (rollInput) rollInput.value = (st.class_roll_no != null && String(st.class_roll_no) !== '') ? String(st.class_roll_no) : (st.roll_number != null ? String(st.roll_number) : '');
-
-    const semSelect = document.getElementById('edit-stu-sem');
-    if (semSelect) {
-      const semVal = st.semester || (st.year ? st.year * 2 - 1 : 1);
-      updateSemesterOptions(semSelect, st.department_name || st.department_code, semVal);
-    }
-
-    setStudentModalEditMode(Boolean(startInEdit));
-    switchDetailTab('profile');
-    modal.style.display = 'flex';
+    });
   }
 
   function closeStudentDetailsModal() {
-    const modal = document.getElementById('modal-student-details');
-    if (modal) modal.style.display = 'none';
+    window.GlobalProfileModal?.close?.();
     currentDetailStudentId = null;
-  }
-
-  function detailEditStudent() {
-    setStudentModalEditMode(true);
   }
 
   function openEditStudentModal(id) {
     viewStudentDetails(id, true);
-  }
-
-  function closeEditStudentModal() {
-    closeStudentDetailsModal();
-  }
-
-  function detailResetPassword() {
-    if (!currentDetailStudentId) return;
-    const st = allStudents.find(s => (s.student_id || s.id) === currentDetailStudentId);
-    resetStudentPassword(currentDetailStudentId, st?.full_name || 'Student');
-  }
-
-  function detailDeleteStudent() {
-    if (!currentDetailStudentId) return;
-    const st = allStudents.find(s => (s.student_id || s.id) === currentDetailStudentId);
-    deleteStudentMember(currentDetailStudentId, st?.full_name || 'Student');
-    closeStudentDetailsModal();
-  }
-
-  function detailTransferStudent() {
-    if (!currentDetailStudentId) return;
-    const st = allStudents.find(s => (s.student_id || s.id) === currentDetailStudentId);
-    transferStudentAction(currentDetailStudentId, st?.full_name || 'Student');
-    closeStudentDetailsModal();
-  }
-
-  function detailWithdrawStudent() {
-    if (!currentDetailStudentId) return;
-    const st = allStudents.find(s => (s.student_id || s.id) === currentDetailStudentId);
-    withdrawStudentAction(currentDetailStudentId, st?.full_name || 'Student');
-    closeStudentDetailsModal();
-  }
-
-  function detailReactivateStudent() {
-    if (!currentDetailStudentId) return;
-    const st = allStudents.find(s => (s.student_id || s.id) === currentDetailStudentId);
-    reactivateStudentAction(currentDetailStudentId, st?.full_name || 'Student');
-    closeStudentDetailsModal();
   }
 
   // 9. Actions: Reset, Transfer, Withdraw, Reactivate, Delete, Restore, Reindex, Approve, Reject
@@ -1505,159 +1669,6 @@
     }
   }
 
-  // 10B. Edit Student Modal Compatibility Wrappers (Unified Single Modal Architecture)
-  function switchEditTab(tabName) {
-    switchDetailTab(tabName);
-  }
-
-  function cancelStudentEdit() {
-    setStudentModalEditMode(false);
-  }
-
-  async function submitEditStudent(e) {
-    if (e && e.preventDefault) e.preventDefault();
-    const alertBox = document.getElementById('edit-stu-alert');
-    const enrollErr = document.getElementById('edit-stu-enroll-error');
-    const rollErr = document.getElementById('edit-stu-roll-error');
-    const saveBtn = document.getElementById('btn-save-edit-student');
-
-    if (alertBox) { alertBox.style.display = 'none'; alertBox.textContent = ''; }
-    if (enrollErr) enrollErr.textContent = '';
-    if (rollErr) rollErr.textContent = '';
-
-    const studentId = parseInt(document.getElementById('edit-stu-id')?.value, 10);
-    const fullName = document.getElementById('edit-stu-name')?.value.trim();
-    const chkNotAvail = Boolean(document.getElementById('edit-chk-enroll-not-available')?.checked);
-    const enrollInput = document.getElementById('edit-stu-enroll');
-    const regNo = document.getElementById('edit-stu-reg')?.value.trim().toUpperCase() || null;
-    const rollInput = document.getElementById('edit-stu-roll')?.value.trim();
-    const semester = parseInt(document.getElementById('edit-stu-sem')?.value, 10);
-
-    if (!studentId) {
-      notify('Invalid student ID.', 'danger');
-      return;
-    }
-    if (!fullName) {
-      if (alertBox) {
-        alertBox.style.display = 'block';
-        alertBox.style.background = 'var(--status-absent-bg, rgba(239, 68, 68, 0.1))';
-        alertBox.style.color = 'var(--status-absent, #ef4444)';
-        alertBox.textContent = 'Full Name is required.';
-      }
-      return;
-    }
-
-    let officialEnroll = null;
-    if (chkNotAvail) {
-      officialEnroll = null;
-    } else {
-      const cleanEnroll = (enrollInput?.value || '').trim().replace(/\D/g, '');
-      if (!cleanEnroll) {
-        if (enrollErr) enrollErr.textContent = 'UBTER Roll Number is required (or check "Not Avail.").';
-        enrollInput?.focus();
-        return;
-      }
-      if (cleanEnroll.length !== 11 || !/^\d{11}$/.test(cleanEnroll)) {
-        if (enrollErr) enrollErr.textContent = 'UBTER Roll Number must be exactly 11 numeric digits (0–9).';
-        enrollInput?.focus();
-        return;
-      }
-      officialEnroll = cleanEnroll;
-    }
-
-    let classRoll = null;
-    if (rollInput) {
-      const cleanRoll = rollInput.replace(/\D/g, '');
-      if (!/^\d{1,2}$/.test(cleanRoll)) {
-        if (rollErr) rollErr.textContent = 'Class roll number must be numeric and maximum 2 digits.';
-        document.getElementById('edit-stu-roll')?.focus();
-        return;
-      }
-      classRoll = parseInt(cleanRoll, 10);
-    }
-
-    try {
-      if (saveBtn) {
-        saveBtn.disabled = true;
-        saveBtn.textContent = 'Saving Changes...';
-      }
-
-      const res = await api('/hod/students/' + studentId, {
-        method: 'PUT',
-        body: JSON.stringify({
-          full_name: fullName,
-          ubter_roll_no: officialEnroll,
-          official_enrollment_no: officialEnroll,
-          enrollment_not_available: chkNotAvail,
-          registration_no: regNo,
-          class_roll_no: classRoll,
-          semester: semester
-        })
-      });
-
-      if (res && res.success) {
-        // Update local student model in allStudents for immediate UI responsiveness
-        const idx = allStudents.findIndex(s => (s.student_id || s.id) === studentId);
-        if (idx !== -1) {
-          allStudents[idx].full_name = fullName;
-          allStudents[idx].ubter_roll_no = officialEnroll;
-          allStudents[idx].official_enrollment_no = officialEnroll;
-          allStudents[idx].enrollment_no_status = chkNotAvail ? 'Not Assigned' : 'ASSIGNED';
-          allStudents[idx].registration_no = regNo;
-          allStudents[idx].class_roll_no = classRoll;
-          allStudents[idx].roll_number = classRoll;
-          allStudents[idx].semester = semester;
-          allStudents[idx].year = Math.ceil(semester / 2);
-          const statusSelect = document.getElementById('edit-stu-status');
-          if (statusSelect) {
-            const stVal = statusSelect.value;
-            if (stVal === 'Active') {
-              allStudents[idx].is_active = 1;
-              allStudents[idx].enrollment_status = 'ENROLLED';
-            } else if (stVal === 'Transferred') {
-              allStudents[idx].is_active = 0;
-              allStudents[idx].enrollment_status = 'TRANSFERRED';
-            } else if (stVal === 'Withdrawn') {
-              allStudents[idx].is_active = 0;
-              allStudents[idx].enrollment_status = 'WITHDRAWN';
-            }
-          }
-        }
-
-        notify('Student details updated successfully.', 'success');
-        renderTable();
-
-        // Keep user in the single modal: seamless transition back to view mode
-        viewStudentDetails(studentId, false);
-      } else {
-        const msg = res?.error?.message || 'Failed to update student details.';
-        if (alertBox) {
-          alertBox.style.display = 'block';
-          alertBox.style.background = 'var(--status-absent-bg, rgba(239, 68, 68, 0.1))';
-          alertBox.style.color = 'var(--status-absent, #ef4444)';
-          alertBox.textContent = msg;
-        } else {
-          notify(msg, 'danger');
-        }
-      }
-    } catch (err) {
-      const msg = err.message || 'Network error updating student details.';
-      if (alertBox) {
-        alertBox.style.display = 'block';
-        alertBox.style.background = 'var(--status-absent-bg, rgba(239, 68, 68, 0.1))';
-        alertBox.style.color = 'var(--status-absent, #ef4444)';
-        alertBox.textContent = msg;
-      } else {
-        notify(msg, 'danger');
-      }
-    } finally {
-      if (saveBtn) {
-        saveBtn.disabled = false;
-        saveBtn.textContent = 'Save Changes';
-      }
-    }
-  }
-
   // 11. Bulk CSV Modal
   function openBulkModal() {
     const m = document.getElementById('modal-bulk-csv');
@@ -1768,12 +1779,20 @@
           clearTrashSelection();
         }
         renderTable();
+        syncRecordsQuery();
       });
     });
 
     const searchInput = document.getElementById('student-search');
     if (searchInput) {
-      searchInput.addEventListener('input', () => renderTable());
+      searchInput.addEventListener('input', () => {
+        updateSearchClearBtn();
+        renderTable();
+        clearTimeout(workSearchDebounce);
+        workSearchDebounce = setTimeout(() => {
+          syncRecordsQuery();
+        }, 280);
+      });
     }
 
     const toggleEl = document.getElementById('toggle-student-reg');
@@ -1815,68 +1834,6 @@
     const bulkForm = document.getElementById('form-bulk-csv');
     if (bulkForm) bulkForm.addEventListener('submit', submitBulkCsv);
 
-    // Edit Student Form Listeners
-    const editChkNotAvail = document.getElementById('edit-chk-enroll-not-available');
-    const editEnrollInput = document.getElementById('edit-stu-enroll');
-    const editEnrollReq = document.getElementById('edit-stu-enroll-req');
-    const editEnrollHint = document.getElementById('edit-stu-enroll-hint');
-    const editEnrollErr = document.getElementById('edit-stu-enroll-error');
-    const editRollInput = document.getElementById('edit-stu-roll');
-    const editRollErr = document.getElementById('edit-stu-roll-error');
-
-    if (editChkNotAvail && editEnrollInput) {
-      editChkNotAvail.addEventListener('change', () => {
-        if (editChkNotAvail.checked) {
-          editEnrollInput.value = '';
-          editEnrollInput.disabled = true;
-          editEnrollInput.placeholder = 'Not Assigned';
-          editEnrollInput.removeAttribute('required');
-          if (editEnrollReq) editEnrollReq.style.display = 'none';
-          if (editEnrollHint) editEnrollHint.textContent = 'UBTER roll number status is set to "Not Assigned".';
-          if (editEnrollErr) editEnrollErr.textContent = '';
-        } else {
-          editEnrollInput.disabled = false;
-          editEnrollInput.placeholder = '11-digit numeric UBTER roll no';
-          editEnrollInput.setAttribute('required', 'required');
-          if (editEnrollReq) editEnrollReq.style.display = 'inline';
-          if (editEnrollHint) editEnrollHint.textContent = 'Enter your 11-digit official UBTER roll number (0–9).';
-        }
-      });
-    }
-
-    if (editEnrollInput) {
-      editEnrollInput.addEventListener('input', (e) => {
-        e.target.value = e.target.value.replace(/\D/g, '').slice(0, 11);
-        if (editEnrollErr && e.target.value.length === 11) {
-          editEnrollErr.textContent = '';
-        }
-      });
-      editEnrollInput.addEventListener('blur', (e) => {
-        if (editChkNotAvail && editChkNotAvail.checked) return;
-        const val = e.target.value.trim();
-        if (val && val.length !== 11) {
-          if (editEnrollErr) editEnrollErr.textContent = 'UBTER Roll Number must be exactly 11 numeric digits (0–9).';
-        } else if (editEnrollErr) {
-          editEnrollErr.textContent = '';
-        }
-      });
-    }
-
-    if (editRollInput) {
-      editRollInput.addEventListener('input', (e) => {
-        e.target.value = e.target.value.replace(/\D/g, '').slice(0, 2);
-        if (editRollErr) editRollErr.textContent = '';
-      });
-      editRollInput.addEventListener('blur', (e) => {
-        const val = e.target.value.trim();
-        if (val && !/^\d{1,2}$/.test(val)) {
-          if (editRollErr) editRollErr.textContent = 'Class roll number must be numeric and maximum 2 digits.';
-        } else if (editRollErr) {
-          editRollErr.textContent = '';
-        }
-      });
-    }
-
     document.addEventListener('click', (e) => {
       if (!e.target.closest('.stu-menu-wrap')) {
         closeAllMenus();
@@ -1884,23 +1841,27 @@
     });
   }
 
+  // Shared Bridge for Consolidated Records Studio
+  window.vidyaStudentsBridge = {
+    api,
+    esc,
+    notify,
+    getInitials,
+    getActiveFilters: getUnifiedFilterState,
+    openProfileModal: (idOrStudent, edit = false) => viewStudentDetails(idOrStudent, edit),
+    openDossierModal: (studentId) => openDossierFromRoster(studentId),
+    refreshRoster: () => loadStudentsRoster()
+  };
+
   // Window Exports
+  window.onUnifiedAcademicFilterChange = onUnifiedAcademicFilterChange;
+  window.resetUnifiedFilters = resetUnifiedFilters;
+  window.clearUnifiedSearch = clearUnifiedSearch;
+  window.openDossierFromRoster = openDossierFromRoster;
   window.toggleStudentMenu = toggleStudentMenu;
   window.viewStudentDetails = viewStudentDetails;
   window.closeStudentDetailsModal = closeStudentDetailsModal;
-  window.switchDetailTab = switchDetailTab;
-  window.setStudentModalEditMode = setStudentModalEditMode;
-  window.cancelStudentEdit = cancelStudentEdit;
   window.openEditStudentModal = openEditStudentModal;
-  window.closeEditStudentModal = closeEditStudentModal;
-  window.switchEditTab = switchEditTab;
-  window.detailEditStudent = detailEditStudent;
-  window.submitEditStudent = submitEditStudent;
-  window.detailResetPassword = detailResetPassword;
-  window.detailDeleteStudent = detailDeleteStudent;
-  window.detailTransferStudent = detailTransferStudent;
-  window.detailWithdrawStudent = detailWithdrawStudent;
-  window.detailReactivateStudent = detailReactivateStudent;
   window.transferStudentAction = transferStudentAction;
   window.withdrawStudentAction = withdrawStudentAction;
   window.reactivateStudentAction = reactivateStudentAction;

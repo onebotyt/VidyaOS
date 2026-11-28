@@ -11,7 +11,7 @@ const ROOT_DIR = path.resolve(__dirname, '..');
 const WWW_DIR = path.join(ROOT_DIR, 'www');
 
 const DIRS_TO_COPY = ['admin', 'faculty', 'student', 'login', 'landing', 'images', 'shared', 'global-components'];
-const FILES_TO_COPY = ['index.html', 'register.html', 'mobile-bridge.js', 'app-version.json'];
+const FILES_TO_COPY = ['index.html', 'register.html', 'mobile-bridge.js', 'app-version.json', 'manifest.webmanifest', 'sw.js'];
 
 function copyRecursiveSync(src, dest) {
   const exists = fs.existsSync(src);

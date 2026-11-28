@@ -248,26 +248,76 @@
   margin-top: 0.05rem;
 }
 
-/* Master 3-Section Card in Row Grid */
+/* Compact 2-Column Workspace: Left = Register Student, Right = Live Scanner + Machine */
 .esp-studio-grid {
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 0.75rem;
-  align-items: stretch;
-  margin-bottom: 0.75rem;
+  grid-template-columns: minmax(0, 1.15fr) minmax(0, 0.85fr);
+  gap: 0.55rem;
+  align-items: start;
+  margin-bottom: 0.55rem;
 }
 
-@media (max-width: 1100px) {
+.esp-right-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 0.55rem;
+  min-width: 0;
+}
+
+.esp-enroll-search-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr) minmax(0, 0.85fr);
+  gap: 0.35rem;
+  width: 100%;
+  box-sizing: border-box;
+}
+
+.esp-enroll-search-row .form-select {
+  height: 30px;
+  font-size: 0.74rem;
+  font-weight: 600;
+  padding: 0.15rem 0.4rem;
+  border-radius: var(--radius-sm, 6px);
+  background: var(--bg-card);
+  border: 1px solid var(--border-color);
+  color: var(--text-main);
+}
+
+.esp-wifi-accordion {
+  margin-top: 0.35rem;
+  padding-top: 0.35rem;
+  border-top: 1px dashed var(--border-color);
+}
+
+.esp-wifi-summary {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  cursor: pointer;
+  list-style: none;
+  font-size: 0.78rem;
+  color: var(--text-main);
+  padding: 0.15rem 0;
+  user-select: none;
+}
+
+.esp-wifi-summary::-webkit-details-marker {
+  display: none;
+}
+
+@media (max-width: 960px) {
   .esp-studio-grid {
-    grid-template-columns: repeat(3, minmax(0, 1fr));
-    gap: 0.5rem;
+    grid-template-columns: 1fr;
+    gap: 0.65rem;
   }
 }
 
-@media (max-width: 900px) {
-  .esp-studio-grid {
-    grid-template-columns: 1fr;
-    gap: 0.75rem;
+@media (max-width: 600px) {
+  .esp-enroll-search-row {
+    grid-template-columns: 1fr 1fr;
+  }
+  .esp-enroll-search-row input[type="search"] {
+    grid-column: 1 / -1;
   }
 }
 
@@ -275,12 +325,11 @@
   background: var(--bg-card);
   border: 1px solid var(--border-color);
   border-radius: var(--radius-md, 10px);
-  padding: 0.75rem 0.85rem;
+  padding: 0.6rem 0.75rem;
   box-shadow: var(--shadow-sm);
   display: flex;
   flex-direction: column;
   min-width: 0;
-  height: 100%;
   box-sizing: border-box;
 }
 
@@ -493,16 +542,144 @@
 
 .esp-dev-metrics {
   display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 0.35rem 0.6rem;
-  padding-top: 0.45rem;
-  border-top: 1px dashed var(--border-color);
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 0.35rem;
+  padding: 0.35rem 0.45rem;
+  background: var(--bg-surface);
+  border: 1px solid var(--border-color);
+  border-radius: var(--radius-sm, 6px);
 }
 
 @media (max-width: 520px) {
   .esp-dev-metrics {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
+}
+
+/* Selected Student Biometric ID Card */
+.esp-student-id-card {
+  margin-top: 0.55rem;
+  border: 1px solid var(--border-color);
+  border-radius: var(--radius-md, 10px);
+  background: var(--bg-surface);
+  overflow: hidden;
+  box-shadow: var(--shadow-sm);
+}
+
+.id-card-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 0.35rem 0.65rem;
+  background: var(--color-primary);
+  color: var(--text-white);
+  font-size: 0.68rem;
+  font-weight: 800;
+  letter-spacing: 0.04em;
+}
+
+.id-card-dept {
+  font-weight: 600;
+  opacity: 0.92;
+  font-size: 0.66rem;
+}
+
+.id-card-body {
+  display: flex;
+  gap: 0.55rem;
+  padding: 0.45rem 0.6rem;
+  align-items: center;
+}
+
+.id-card-avatar {
+  width: 42px;
+  height: 42px;
+  border-radius: var(--radius-md, 8px);
+  background: var(--color-primary-light);
+  color: var(--color-primary);
+  border: 1px solid var(--color-primary);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-weight: 800;
+  font-size: 0.92rem;
+  flex-shrink: 0;
+  overflow: hidden;
+}
+
+.id-card-avatar img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.id-card-details {
+  flex: 1;
+  min-width: 0;
+}
+
+.id-card-name-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 0.4rem;
+  margin-bottom: 0.2rem;
+}
+
+.id-card-name {
+  font-size: 0.84rem;
+  font-weight: 800;
+  color: var(--text-main);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.id-card-meta-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 0.2rem 0.45rem;
+}
+
+@media (max-width: 600px) {
+  .id-card-meta-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+.id-card-meta-grid > div {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.id-lbl {
+  font-size: 0.6rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  color: var(--text-muted);
+}
+
+.id-val {
+  font-size: 0.74rem;
+  font-weight: 700;
+  color: var(--text-main);
+  font-family: var(--font-family-mono, monospace);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.id-card-footer {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 0.28rem 0.65rem;
+  border-top: 1px dashed var(--border-color);
+  background: var(--bg-card);
+  font-size: 0.66rem;
+  font-weight: 600;
+  color: var(--text-muted);
 }
 
 .esp-dev-metric {
@@ -1493,13 +1670,13 @@
   font-size: 0.7rem;
   text-transform: uppercase;
   letter-spacing: 0.04em;
-  padding: 0.55rem 0.75rem;
+  padding: 0.42rem 0.6rem;
   border-bottom: 1px solid var(--border-color);
   text-align: left;
 }
 
 .esp-table td {
-  padding: 0.55rem 0.75rem;
+  padding: 0.42rem 0.6rem;
   border-bottom: 1px solid var(--border-color);
   color: var(--text-main);
   vertical-align: middle;
@@ -1562,8 +1739,15 @@
 .esp-roster-filters {
   display: flex;
   gap: 0.4rem;
-  flex-wrap: wrap;
+  flex-wrap: nowrap;
   align-items: center;
+}
+
+@media (max-width: 768px) {
+  .esp-roster-filters {
+    flex-wrap: wrap;
+    width: 100%;
+  }
 }
 
 /* Feed & Queue */

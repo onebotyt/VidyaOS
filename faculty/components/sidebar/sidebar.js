@@ -19,6 +19,7 @@
     timetable: '<rect x="3" y="4" width="18" height="18" rx="2" fill="currentColor" fill-opacity="0.2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/>',
     drive: '<path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z" fill="currentColor" fill-opacity="0.22"/>',
     faculty: '<path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2" fill="currentColor" fill-opacity="0.2"/><circle cx="9" cy="7" r="4" fill="currentColor" fill-opacity="0.3"/><path d="M22 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/><rect x="18" y="8" width="5" height="4" rx="1"/>',
+    archive: '<path d="M22 10v6M2 10l10-5 10 5-10 5z" fill="currentColor" fill-opacity="0.2"></path><path d="M6 12v5c3 3 9 3 12 0v-5"></path>',
     bug: '<path d="m8 2 1.88 1.88M14.12 3.88 16 2M9 7.13v-1a3.003 3.003 0 1 1 6 0v1M12 20c-3.3 0-6-2.7-6-6v-3a4 4 0 0 1 4-4h4a4 4 0 0 1 4 4v3c0 3.3-2.7 6-6 6M12 20v-9M6.53 9C4.6 8.8 3 7.1 3 5M6 13H2M3 21c0-2.1 1.7-3.9 3.8-4M20.97 5c0 2.1-1.6 3.8-3.5 4M18 13h4M17.2 17c2.1.1 3.8 1.9 3.8 4"/>'
   };
 
@@ -31,10 +32,10 @@
     { key: 'dashboard', label: 'Dashboard', shortLabel: 'Home', href: '/faculty/dashboard/index.html', icon: 'home' },
     { key: 'classes', label: 'Classroom', shortLabel: 'Classes', href: '/faculty/classes/index.html', icon: 'classes' },
     { key: 'registers', label: 'Attendance Registers', shortLabel: 'Registers', href: '/faculty/registers/index.html', icon: 'registers' },
-    { key: 'records', label: 'Student Records', shortLabel: 'Records', href: '/faculty/student-records/index.html', icon: 'sheets' },
     { key: 'sheets', label: 'Sheet Studio', shortLabel: 'Sheets', href: '/faculty/sheets/index.html', icon: 'sheets' },
     { key: 'leaves', label: 'Leave Request', shortLabel: 'Leave', href: '/faculty/leave-approvals/index.html', icon: 'leaves' },
-    { key: 'students', label: 'Students Management', shortLabel: 'Students', href: '/faculty/students/index.html', icon: 'students' },
+    { key: 'students', label: 'Students & Records', shortLabel: 'Students', href: '/faculty/students/index.html', icon: 'students' },
+    { key: 'hod-archive', label: 'Alumni Archive', shortLabel: 'Alumni', href: '/faculty/hod-archive/index.html', icon: 'archive' },
     { key: 'faculty', label: 'Faculty Management', shortLabel: 'Faculty', href: '/faculty/faculty/index.html', icon: 'faculty', hodOnly: true },
     { key: 'esp32', label: 'ESP32 Biometric Terminals', shortLabel: 'ESP32', href: '/faculty/esp32-devices/index.html', icon: 'settings' },
     { key: 'timetable', label: 'Timetable', shortLabel: 'Timetable', href: '/faculty/timetable/index.html', icon: 'timetable' },
@@ -46,8 +47,8 @@
   const FACULTY_MOBILE_TABS = [
     { key: 'home', label: 'Home', href: '/faculty/dashboard/index.html', icon: 'home' },
     { key: 'classes', label: 'Classes', href: '/faculty/classes/index.html', icon: 'classes' },
-    { key: 'records', label: 'Records', href: '/faculty/student-records/index.html', icon: 'registers' },
     { key: 'students', label: 'Students', href: '/faculty/students/index.html', icon: 'students' },
+    { key: 'hod-archive', label: 'Alumni', href: '/faculty/hod-archive/index.html', icon: 'archive' },
     { key: 'settings', label: 'Settings', href: '/faculty/settings/index.html', icon: 'settings' }
   ];
 
@@ -183,10 +184,10 @@
       let isActive = false;
       if (item.key === 'registers') {
         isActive = currentPath.includes('/faculty/registers');
-      } else if (item.key === 'records') {
-        isActive = currentPath.includes('/faculty/student-records');
       } else if (item.key === 'students') {
-        isActive = currentPath.includes('/faculty/students') && !currentPath.includes('student-records');
+        isActive = currentPath.includes('/faculty/students') || currentPath.includes('/faculty/student-records');
+      } else if (item.key === 'hod-archive') {
+        isActive = currentPath.includes('/faculty/hod-archive');
       } else if (item.key === 'faculty') {
         isActive = currentPath.includes('/faculty/faculty');
       } else {
@@ -241,8 +242,8 @@
     if (!isClassroom && !document.querySelector('.mobile-bottom-nav')) {
       const tabs = isHod ? [
         { key: 'classes', label: 'Classes', href: '/faculty/classes/index.html', icon: 'classes' },
-        { key: 'records', label: 'Records', href: '/faculty/student-records/index.html', icon: 'registers' },
         { key: 'students', label: 'Students', href: '/faculty/students/index.html', icon: 'students' },
+        { key: 'hod-archive', label: 'Alumni', href: '/faculty/hod-archive/index.html', icon: 'archive' },
         { key: 'faculty', label: 'Faculty', href: '/faculty/faculty/index.html', icon: 'faculty' },
         { key: 'settings', label: 'Settings', href: '/faculty/settings/index.html', icon: 'settings' }
       ] : FACULTY_MOBILE_TABS;
@@ -250,8 +251,9 @@
       const tabsHtml = tabs.map(tab => {
         let isActive = false;
         if (tab.key === 'classes') isActive = currentPath.includes('/faculty/classes') || currentPath.includes('/faculty/groups');
-        else if (tab.key === 'attendance') isActive = currentPath.includes('/faculty/registers');
-        else if (tab.key === 'students') isActive = currentPath.includes('/faculty/students');
+        else if (tab.key === 'attendance' || tab.key === 'registers') isActive = currentPath.includes('/faculty/registers');
+        else if (tab.key === 'students') isActive = currentPath.includes('/faculty/students') || currentPath.includes('/faculty/student-records');
+        else if (tab.key === 'hod-archive') isActive = currentPath.includes('/faculty/hod-archive');
         else if (tab.key === 'faculty') isActive = currentPath.includes('/faculty/faculty');
         else if (tab.key === 'settings') isActive = currentPath.includes('/faculty/settings');
         else if (tab.key === 'home') isActive = currentPath === '/faculty' || currentPath.includes('/faculty/dashboard');

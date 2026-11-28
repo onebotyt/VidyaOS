@@ -167,6 +167,22 @@
       "destination": "/faculty/reports/index.html?tab=analytics"
     },
     {
+      "source": "/faculty/student-records",
+      "destination": "/faculty/students/index.html?tab=records"
+    },
+    {
+      "source": "/faculty/student-records/",
+      "destination": "/faculty/students/index.html?tab=records"
+    },
+    {
+      "source": "/faculty/student-records.html",
+      "destination": "/faculty/students/index.html?tab=records"
+    },
+    {
+      "source": "/faculty/student-records/index.html",
+      "destination": "/faculty/students/index.html?tab=records"
+    },
+    {
       "source": "/faculty/assignments",
       "destination": "/faculty/registers/index.html?tab=assignments"
     },

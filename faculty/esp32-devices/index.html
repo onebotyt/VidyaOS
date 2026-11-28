@@ -36,19 +36,19 @@
       <div id="faculty-header-mount"></div>
 
       <main class="container esp-main-container">
-        <!-- Compact Clean Page Header (No Emojis) -->
+        <!-- Compact Clean Page Header -->
         <div class="esp-page-header">
           <div class="esp-header-info">
             <div class="esp-title-row">
-              <h1 class="esp-page-title">Biometric Attendance &amp; Fingerprint Setup</h1>
-              <span class="esp-crypto-badge" id="dept-code-pill">Secure Vault</span>
+              <h1 class="esp-page-title">Biometric Attendance</h1>
+              <span class="esp-crypto-badge" id="dept-code-pill">Department</span>
               <span class="esp-node-status-pill online" id="kpi-dot-status-pill">
                 <span class="esp-kpi-dot online" id="kpi-dot-status"></span>
-                <span id="header-node-status-text">-- MACHINES READY</span>
+                <span id="header-node-status-text">-- READY</span>
               </span>
             </div>
             <p class="esp-page-subtitle">
-              Register student fingerprints and check classroom attendance machine status.
+              Enroll student fingerprints and monitor your classroom scanner.
             </p>
           </div>
 
@@ -62,8 +62,8 @@
             <button type="button" class="btn btn-primary btn-sm" id="btn-quick-register-bio" onclick="focusBiometricEnrollmentSection()" title="Register student fingerprint">
               + Register Fingerprint
             </button>
-            <button type="button" class="btn btn-secondary btn-sm" id="btn-check-esp-connect" onclick="checkActiveEspConnection()" title="Verify machine link">
-              Check Connection
+            <button type="button" class="btn btn-secondary btn-sm" id="btn-check-esp-connect" onclick="checkActiveEspConnection()" title="Check if machine is online">
+              Check Link
             </button>
             <button type="button" class="btn btn-secondary btn-sm" id="btn-add-esp-terminal" onclick="openRegisterDeviceModal()" title="Add attendance machine">
               + Add Machine
@@ -72,12 +72,6 @@
               Refresh
             </button>
           </div>
-        </div>
-
-        <!-- Ultra-Compact Guidance Strip (No Emojis) -->
-        <div class="esp-guide-banner">
-          <span class="esp-guide-badge">Quick Guide</span>
-          <span class="esp-guide-text">1. Select student in Card 2 &rarr; 2. Click "Start Fingerprint Registration" &rarr; 3. Have student touch the scanner machine.</span>
         </div>
 
         <!-- Hidden Telemetry Data Bindings for Background Sync -->
@@ -90,76 +84,31 @@
           <span id="kpi-esp-offline">0 Pending</span>
         </div>
 
-        <!-- Master 3-Section Card in Row Grid -->
+        <!-- Compact 2-Column Workspace: Left = Register Student, Right = Live Scanner + Machine -->
         <div class="esp-studio-grid">
-          <!-- CARD 1: Combined Attendance Machine & Wi-Fi -->
-          <section class="card esp-section-card" id="section-esp-terminals">
-            <div class="esp-section-header" style="margin-bottom:0.4rem;">
-              <div>
-                <div class="esp-card-badge-row">
-                  <h2 class="esp-section-title">Attendance Machine &amp; Wi-Fi</h2>
-                  <span class="esp-status-pill online" id="terminal-count-badge">CONNECTED</span>
-                </div>
-                <p class="esp-section-sub">Classroom biometric scanner and Wi-Fi connection.</p>
-              </div>
-              <select id="active-device-select" class="form-select form-select-sm" style="max-width:170px; height:28px; font-size:0.74rem; text-overflow:ellipsis;" onchange="onSelectActiveDevice(this.value)">
-                <option value="">Select Machine...</option>
-              </select>
-            </div>
-
-            <!-- Active Machine Info & Telemetry Grid -->
-            <div id="esp-devices-list" class="esp-devices-grid" style="margin-bottom:0.4rem;">
-              <div style="text-align:center; padding:0.75rem; color:var(--text-muted); font-size:0.8rem;">Loading machine status...</div>
-            </div>
-
-            <!-- Integrated Wi-Fi Strip -->
-            <div class="esp-compact-wifi-wrap" id="section-esp-wifi" style="margin-top:auto; padding-top:0.4rem; border-top:1px dashed var(--border-color);">
-              <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:0.35rem;">
-                <div style="display:flex; align-items:center; gap:0.35rem;">
-                  <strong style="font-size:0.8rem; color:var(--text-main);">Machine Wi-Fi</strong>
-                  <span class="esp-status-pill online" id="wifi-active-badge" style="font-size:0.62rem; padding:0.08rem 0.35rem;">STANDBY</span>
-                </div>
-                <div style="display:flex; gap:0.25rem;">
-                  <button type="button" class="btn btn-secondary btn-xs" id="btn-scan-wifi" onclick="triggerScanNearbyWifi()" title="Scan Wi-Fi">Scan</button>
-                  <button type="button" class="btn btn-primary btn-xs" id="btn-add-wifi-manual" onclick="openAddWifiModal()" title="Add Wi-Fi">+ Add</button>
-                </div>
-              </div>
-              <div id="wifi-card-networks-list" class="esp-wifi-card-list" style="max-height:80px; min-height:40px;">
-                <div style="text-align:center; padding:0.4rem; color:var(--text-muted); font-size:0.75rem;">Loading Wi-Fi...</div>
-              </div>
-              <div style="display:flex; justify-content:space-between; align-items:center; margin-top:0.3rem;">
-                <button type="button" class="btn btn-secondary btn-xs" id="btn-fallback-wifi" onclick="triggerWifiFallback()">Default Wi-Fi</button>
-                <button type="button" class="btn btn-secondary btn-xs" id="btn-open-as608-slots" onclick="openAs608SlotManagerModal()" style="display:none;" aria-hidden="true">Memory Slots</button>
-                <button type="button" class="btn btn-outline-danger btn-xs" id="btn-reset-wifi" onclick="triggerWifiReset()">Reset</button>
-              </div>
-            </div>
-          </section>
-
-          <!-- CARD 2: Register Student Fingerprint (With Search & Filters!) -->
-          <section class="card esp-section-card" id="section-bio-enrollment">
+          <!-- LEFT: Register Student Fingerprint (Primary Task) -->
+          <section class="card esp-section-card esp-enroll-hero-card" id="section-bio-enrollment">
             <div class="esp-section-header">
               <div>
                 <div class="esp-card-badge-row">
-                  <h2 class="esp-section-title">Register Student</h2>
+                  <h2 class="esp-section-title">Register Student Fingerprint</h2>
                   <span class="esp-status-pill online" id="bio-sensor-status-badge">READY</span>
                 </div>
-                <p class="esp-section-sub">Enroll student fingerprint in 3 steps.</p>
+                <p class="esp-section-sub">1. Pick a student &rarr; 2. Click Start &rarr; 3. Student touches the scanner.</p>
               </div>
               <div class="esp-quick-badge" id="bio-slot-preview-pill" style="display:none;">SLOT: AUTO</div>
             </div>
 
-            <!-- Enhanced Student Search & Filter Controls -->
+            <!-- Single-Line Search & Filter Controls -->
             <div class="esp-enroll-filters-box">
-              <input type="search" id="enroll-student-search" class="form-control form-control-sm esp-search-input-compact"
-                placeholder="Search student name or roll..." oninput="filterEnrollStudentDropdown()">
-
-              <div class="esp-student-filters-row">
+              <div class="esp-enroll-search-row">
+                <input type="search" id="enroll-student-search" class="form-control form-control-sm esp-search-input-compact"
+                  placeholder="Search name or roll..." oninput="filterEnrollStudentDropdown()">
                 <select id="enroll-status-filter" class="form-select form-select-sm" onchange="filterEnrollStudentDropdown()">
-                  <option value="pending" selected>Pending Registration</option>
+                  <option value="pending" selected>Needs Registration</option>
                   <option value="enrolled">Registered Only</option>
                   <option value="all">All Students</option>
                 </select>
-
                 <select id="enroll-year-filter" class="form-select form-select-sm" onchange="filterEnrollStudentDropdown()">
                   <option value="all" selected>All Years</option>
                   <option value="1">1st Year</option>
@@ -173,7 +122,7 @@
                 <option value="pending" selected>Pending</option>
               </select>
 
-              <div class="esp-select-custom-wrapper" style="margin-top:0.25rem;">
+              <div class="esp-select-custom-wrapper">
                 <select id="enroll-student-select" class="esp-modern-student-select" onchange="onSelectEnrollStudent(this.value)">
                   <option value="">Select student...</option>
                 </select>
@@ -186,13 +135,13 @@
             </div>
 
             <!-- Compact Selected Student Chip -->
-            <div class="esp-selected-student-chip" id="enroll-student-chip" style="margin:0.4rem 0;">
+            <div class="esp-selected-student-chip" id="enroll-student-chip" style="margin:0.35rem 0;">
               <div class="esp-student-avatar-box">
                 <span id="enroll-chip-initials">--</span>
               </div>
               <div class="esp-student-details-wrap">
                 <div class="esp-student-chip-name" id="enroll-chip-name">No Student Selected</div>
-                <div class="esp-student-chip-sub" id="enroll-chip-meta">Select student above to begin registration</div>
+                <div class="esp-student-chip-sub" id="enroll-chip-meta">Choose a student above to begin</div>
               </div>
               <div id="enroll-chip-status-wrap">
                 <span class="esp-status-pill offline" id="enroll-chip-status-pill">WAITING</span>
@@ -200,16 +149,16 @@
             </div>
 
             <!-- Workflow Stepper & Instruction -->
-            <div class="esp-enroll-workflow-box esp-scanner-status-content" style="margin-top:auto;">
-              <div class="esp-scanner-step-tracker" role="list" aria-label="Biometric Enrollment Workflow" style="margin-bottom:0.35rem;">
+            <div class="esp-enroll-workflow-box esp-scanner-status-content">
+              <div class="esp-scanner-step-tracker" role="list" aria-label="Biometric Enrollment Workflow" style="margin-bottom:0.3rem;">
                 <div class="step-pill active" id="step-pill-1" role="listitem">
                   <span class="step-num">1</span>
-                  <span class="step-label">Select</span>
+                  <span class="step-label">Pick Student</span>
                 </div>
                 <div class="step-connector" aria-hidden="true">&rarr;</div>
                 <div class="step-pill" id="step-pill-2" role="listitem">
                   <span class="step-num">2</span>
-                  <span class="step-label">Touch</span>
+                  <span class="step-label">Touch Scanner</span>
                 </div>
                 <div class="step-connector" aria-hidden="true">&rarr;</div>
                 <div class="step-pill" id="step-pill-3" role="listitem">
@@ -218,135 +167,194 @@
                 </div>
               </div>
 
-              <div class="esp-scanner-callout" id="bio-scanner-callout" style="padding:0.4rem 0.55rem; margin-bottom:0.4rem;">
-                <div class="esp-scanner-msg" id="bio-scanner-msg" style="font-size:0.75rem;">
-                  Select student and click <strong>"Start Fingerprint Registration"</strong>.
+              <div class="esp-scanner-callout" id="bio-scanner-callout" style="padding:0.35rem 0.55rem; margin-bottom:0.35rem;">
+                <div class="esp-scanner-msg" id="bio-scanner-msg" style="font-size:0.74rem;">
+                  Select a student and click <strong>"Start Fingerprint Registration"</strong>.
                 </div>
               </div>
 
               <!-- Action Buttons -->
-              <div class="esp-scanner-actions" style="display:flex; flex-direction:column; gap:0.35rem;">
-                <button type="button" class="btn btn-primary btn-sm esp-primary-cta" id="btn-enroll-selected-student" onclick="enrollCurrentSelectedStudent()" style="justify-content:center; width:100%;">
+              <div class="esp-scanner-actions" style="display:flex; gap:0.4rem; align-items:center;">
+                <button type="button" class="btn btn-primary btn-sm esp-primary-cta" id="btn-enroll-selected-student" onclick="enrollCurrentSelectedStudent()" style="flex:1; justify-content:center;">
                   <span>Start Fingerprint Registration</span>
                 </button>
-                <div style="display:flex; gap:0.35rem;">
-                  <button type="button" class="btn btn-secondary btn-xs esp-btn-test-scan" id="btn-simulate-test-scan" onclick="simulateCurrentSelectedStudent()" style="flex:1;">
-                    <span>Test Attendance Scan</span>
-                  </button>
-                  <button type="button" class="btn btn-outline-danger btn-xs esp-btn-remove-bio" id="btn-remove-selected-bio" onclick="removeCurrentSelectedStudentTemplate()" style="display:none;">
-                    <span>Delete</span>
-                  </button>
+                <button type="button" class="btn btn-secondary btn-xs esp-btn-test-scan" id="btn-simulate-test-scan" onclick="simulateCurrentSelectedStudent()" title="Test attendance scan for selected student">
+                  <span>Test Scan</span>
+                </button>
+                <button type="button" class="btn btn-outline-danger btn-xs esp-btn-remove-bio" id="btn-remove-selected-bio" onclick="removeCurrentSelectedStudentTemplate()" style="display:none;">
+                  <span>Delete</span>
+                </button>
+              </div>
+            </div>
+
+            <!-- Selected Student Biometric ID Card -->
+            <div class="esp-student-id-card" id="enroll-student-id-card" style="display:none;">
+              <div class="id-card-header">
+                <span class="id-card-brand">VIDYAOS BIOMETRIC ID</span>
+                <span class="id-card-dept" id="id-card-dept">Department</span>
+              </div>
+              <div class="id-card-body">
+                <div class="id-card-avatar" id="id-card-avatar">--</div>
+                <div class="id-card-details">
+                  <div class="id-card-name-row">
+                    <span class="id-card-name" id="id-card-name">Student Name</span>
+                    <span class="esp-status-pill offline" id="id-card-status">NOT ENROLLED</span>
+                  </div>
+                  <div class="id-card-meta-grid">
+                    <div><span class="id-lbl">Roll No</span><span class="id-val" id="id-card-roll">--</span></div>
+                    <div><span class="id-lbl">Student ID</span><span class="id-val" id="id-card-sid">--</span></div>
+                    <div><span class="id-lbl">UBTER Roll</span><span class="id-val" id="id-card-ubter">--</span></div>
+                    <div><span class="id-lbl">Class / Year</span><span class="id-val" id="id-card-cohort">--</span></div>
+                  </div>
                 </div>
+              </div>
+              <div class="id-card-footer">
+                <span id="id-card-slot">Slot: Auto-Assign</span>
+                <span>AS608 Fingerprint Vault</span>
               </div>
             </div>
           </section>
 
-          <!-- CARD 3: Fingerprint Scanner & Live Display Preview -->
-          <section class="card esp-section-card" id="section-scanner-display">
-            <div class="esp-section-header">
-              <div>
+          <!-- RIGHT COLUMN: Live Scanner + Machine & Wi-Fi -->
+          <div class="esp-right-stack">
+            <!-- Live Scanner Preview -->
+            <section class="card esp-section-card" id="section-scanner-display" style="height:auto;">
+              <div class="esp-section-header" style="margin-bottom:0.35rem;">
                 <div class="esp-card-badge-row">
-                  <h2 class="esp-section-title">Scanner &amp; Screen</h2>
-                  <span class="esp-status-pill online">LIVE FEED</span>
+                  <h2 class="esp-section-title">Live Scanner</h2>
+                  <span class="esp-status-pill online">LIVE</span>
                 </div>
-                <p class="esp-section-sub">Machine screen and optical touch sensor.</p>
-              </div>
-              <label class="esp-hw-buzzer-toggle" title="Toggle audio chime sound" style="color:var(--text-main);">
-                <input type="checkbox" id="chk-buzzer-audio" checked>
-                <span style="font-size:0.72rem; color:var(--text-main);">Chime Sound</span>
-              </label>
-            </div>
-
-            <!-- Optical Sensor Pad + Live OLED Screen -->
-            <div class="esp-hardware-bezel" id="bio-scanner-visual-box" style="padding:0.5rem; margin:auto 0;">
-              <!-- LED Indicators -->
-              <div class="esp-hw-top-toolbar" style="margin-bottom:0.4rem;">
-                <div class="esp-leds-row">
-                  <div class="esp-led-item" title="Scanner Ready">
-                    <span class="esp-led-bulb green" id="sim-led-green"></span>
-                    <span>READY</span>
-                  </div>
-                  <div class="esp-led-item" title="Alert">
-                    <span class="esp-led-bulb red" id="sim-led-red"></span>
-                    <span>ALERT</span>
-                  </div>
-                  <div class="esp-led-item" title="Scanning">
-                    <span class="esp-led-bulb blue on" id="sim-led-blue"></span>
-                    <span>SCANNING</span>
-                  </div>
-                </div>
+                <label class="esp-hw-buzzer-toggle" title="Toggle audio chime sound" style="color:var(--text-main);">
+                  <input type="checkbox" id="chk-buzzer-audio" checked>
+                  <span style="font-size:0.72rem; color:var(--text-main);">Chime Sound</span>
+                </label>
               </div>
 
-              <!-- Side-by-Side Sensor & Screen -->
-              <div class="esp-hw-display-row" style="gap:0.65rem;">
-                <!-- Optical Fingerprint Sensor Pad -->
-                <div class="esp-sensor-unit">
-                  <div class="esp-optical-viewfinder" style="width:72px; height:72px;">
-                    <span class="corner c1"></span>
-                    <span class="corner c2"></span>
-                    <span class="corner c3"></span>
-                    <span class="corner c4"></span>
-                    <div class="esp-scanner-ring" id="bio-scanner-ring"></div>
-                    <div class="esp-sensor-glow-pad">
-                      <svg class="esp-fingerprint-svg fp" id="bio-fingerprint-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" style="width:36px; height:36px;">
-                        <path d="M12 10a2 2 0 0 0-2 2c0 1.02-.1 2.51-.26 4" />
-                        <path d="M14 13.12c0 2.38 0 6.38-1 8.88" />
-                        <path d="M2 16h.01" />
-                        <path d="M21.8 16c.2-2 .131-5.354 0-6" />
-                        <path d="M9 6.8a6 6 0 0 1 9 5.2v2" />
-                        <path d="M5.5 12.8a9 9 0 0 1 14.5-4.8" />
-                        <path d="M4 17.5a13 13 0 0 1 1-5" />
-                        <path d="M8 20.8a12 12 0 0 1-1.5-6" />
-                        <path d="M17 19.5c-.5 1-1.5 2-2.5 2.5" />
-                      </svg>
+              <!-- Optical Sensor Pad + Live OLED Screen -->
+              <div class="esp-hardware-bezel" id="bio-scanner-visual-box" style="padding:0.45rem 0.55rem;">
+                <div class="esp-hw-top-toolbar" style="margin-bottom:0.3rem;">
+                  <div class="esp-leds-row">
+                    <div class="esp-led-item" title="Scanner Ready">
+                      <span class="esp-led-bulb green" id="sim-led-green"></span>
+                      <span>READY</span>
+                    </div>
+                    <div class="esp-led-item" title="Alert">
+                      <span class="esp-led-bulb red" id="sim-led-red"></span>
+                      <span>ALERT</span>
+                    </div>
+                    <div class="esp-led-item" title="Scanning">
+                      <span class="esp-led-bulb blue on" id="sim-led-blue"></span>
+                      <span>SCANNING</span>
                     </div>
                   </div>
-                  <span class="esp-sensor-label" style="font-size:0.65rem;">FINGERPRINT PAD</span>
                 </div>
 
-                <!-- Live 0.96" OLED Display Preview -->
-                <div class="oled-screen" id="oled-screen" style="flex:1; width:100%;">
-                  <div class="oled-top-bar">
-                    <span id="oled-status-left">STANDBY</span>
-                    <span id="oled-status-right">--</span>
+                <div class="esp-hw-display-row" style="gap:0.55rem;">
+                  <div class="esp-sensor-unit">
+                    <div class="esp-optical-viewfinder" style="width:64px; height:64px;">
+                      <span class="corner c1"></span>
+                      <span class="corner c2"></span>
+                      <span class="corner c3"></span>
+                      <span class="corner c4"></span>
+                      <div class="esp-scanner-ring" id="bio-scanner-ring"></div>
+                      <div class="esp-sensor-glow-pad">
+                        <svg class="esp-fingerprint-svg fp" id="bio-fingerprint-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" style="width:32px; height:32px;">
+                          <path d="M12 10a2 2 0 0 0-2 2c0 1.02-.1 2.51-.26 4" />
+                          <path d="M14 13.12c0 2.38 0 6.38-1 8.88" />
+                          <path d="M2 16h.01" />
+                          <path d="M21.8 16c.2-2 .131-5.354 0-6" />
+                          <path d="M9 6.8a6 6 0 0 1 9 5.2v2" />
+                          <path d="M5.5 12.8a9 9 0 0 1 14.5-4.8" />
+                          <path d="M4 17.5a13 13 0 0 1 1-5" />
+                          <path d="M8 20.8a12 12 0 0 1-1.5-6" />
+                          <path d="M17 19.5c-.5 1-1.5 2-2.5 2.5" />
+                        </svg>
+                      </div>
+                    </div>
+                    <span class="esp-sensor-label" style="font-size:0.62rem;">TOUCH PAD</span>
                   </div>
-                  <div class="oled-body">
-                    <div class="oled-headline" id="oled-headline">VIDYAOS ATTENDANCE</div>
-                    <div class="oled-line1" id="oled-line1" data-clock="true">--:--:--</div>
-                    <div class="oled-line2" id="oled-line2">Machine Ready</div>
-                    <div class="oled-line3" id="oled-line3">Select Student</div>
+
+                  <div class="oled-screen" id="oled-screen" style="flex:1; width:100%;">
+                    <div class="oled-top-bar">
+                      <span id="oled-status-left">STANDBY</span>
+                      <span id="oled-status-right">--</span>
+                    </div>
+                    <div class="oled-body">
+                      <div class="oled-headline" id="oled-headline">VIDYAOS ATTENDANCE</div>
+                      <div class="oled-line1" id="oled-line1" data-clock="true">--:--:--</div>
+                      <div class="oled-line2" id="oled-line2">Machine Ready</div>
+                      <div class="oled-line3" id="oled-line3">Select Student</div>
+                    </div>
                   </div>
                 </div>
+
+                <details class="esp-demo-accordion" style="margin-top:0.3rem; padding-top:0.25rem; border-top:1px dashed var(--oled-border);">
+                  <summary style="font-size:0.68rem; color:var(--oled-muted); cursor:pointer; user-select:none; padding:0.15rem;">
+                    Preview Screen States (Demo)
+                  </summary>
+                  <div class="oled-sim-controls" style="margin-top:0.3rem; display:grid; grid-template-columns:repeat(3, 1fr); gap:0.25rem;">
+                    <button type="button" class="oled-sim-btn active" id="sim-btn-standby" onclick="setOledSimMode('standby')">Clock</button>
+                    <button type="button" class="oled-sim-btn" id="sim-btn-success" onclick="setOledSimMode('success')">Verified</button>
+                    <button type="button" class="oled-sim-btn" id="sim-btn-fail" onclick="setOledSimMode('fail')">Failed</button>
+                    <button type="button" class="oled-sim-btn" id="sim-btn-unregistered" onclick="setOledSimMode('unregistered')">Not Registered</button>
+                    <button type="button" class="oled-sim-btn" id="sim-btn-enroll" onclick="setOledSimMode('enroll')">Enroll Mode</button>
+                    <button type="button" class="oled-sim-btn" id="sim-btn-low_batt" onclick="setOledSimMode('low_batt')">Low Battery</button>
+                  </div>
+                </details>
+              </div>
+            </section>
+
+            <!-- Machine Status & Collapsible Wi-Fi -->
+            <section class="card esp-section-card" id="section-esp-terminals" style="height:auto; flex:1;">
+              <div class="esp-section-header" style="margin-bottom:0.35rem;">
+                <div class="esp-card-badge-row">
+                  <h2 class="esp-section-title">Classroom Machine</h2>
+                  <span class="esp-status-pill online" id="terminal-count-badge">CONNECTED</span>
+                </div>
+                <select id="active-device-select" class="form-select form-select-sm" style="max-width:175px; height:28px; font-size:0.74rem; text-overflow:ellipsis;" onchange="onSelectActiveDevice(this.value)">
+                  <option value="">Select Machine...</option>
+                </select>
               </div>
 
-              <!-- Collapsible Technician Simulator Controls (No Emojis) -->
-              <details class="esp-demo-accordion" style="margin-top:0.4rem; padding-top:0.35rem; border-top:1px dashed rgba(255,255,255,0.15);">
-                <summary style="font-size:0.7rem; color:var(--oled-muted); cursor:pointer; user-select:none; padding:0.2rem;">
-                  Technician Simulator Controls
+              <div id="esp-devices-list" class="esp-devices-grid" style="margin-bottom:0.35rem;">
+                <div style="text-align:center; padding:0.5rem; color:var(--text-muted); font-size:0.78rem;">Loading machine status...</div>
+              </div>
+
+              <!-- Wi-Fi Settings inside Classroom Machine Card -->
+              <details class="esp-wifi-accordion" id="section-esp-wifi" open>
+                <summary class="esp-wifi-summary">
+                  <span style="display:inline-flex; align-items:center; gap:0.35rem;">
+                    <strong>Machine Wi-Fi</strong>
+                    <span class="esp-status-pill online" id="wifi-active-badge" style="font-size:0.6rem; padding:0.06rem 0.32rem;">STANDBY</span>
+                  </span>
+                  <span style="display:inline-flex; gap:0.25rem;" onclick="event.preventDefault(); event.stopPropagation();">
+                    <button type="button" class="btn btn-secondary btn-xs" id="btn-scan-wifi" onclick="triggerScanNearbyWifi()" title="Scan nearby Wi-Fi">Scan</button>
+                    <button type="button" class="btn btn-primary btn-xs" id="btn-add-wifi-manual" onclick="openAddWifiModal()" title="Add Wi-Fi manually">+ Add</button>
+                    <button type="button" class="btn btn-secondary btn-xs" id="btn-fallback-wifi" onclick="triggerWifiFallback()" title="Switch to default Wi-Fi">Default</button>
+                    <button type="button" class="btn btn-secondary btn-xs" id="btn-open-as608-slots" onclick="openAs608SlotManagerModal()" style="display:none;" aria-hidden="true">Memory Slots</button>
+                    <button type="button" class="btn btn-outline-danger btn-xs" id="btn-reset-wifi" onclick="triggerWifiReset()" title="Reset Wi-Fi">Reset</button>
+                  </span>
                 </summary>
-                <div class="oled-sim-controls" style="margin-top:0.35rem; display:grid; grid-template-columns:repeat(3, 1fr); gap:0.25rem;">
-                  <button type="button" class="oled-sim-btn active" id="sim-btn-standby" onclick="setOledSimMode('standby')">Clock</button>
-                  <button type="button" class="oled-sim-btn" id="sim-btn-success" onclick="setOledSimMode('success')">Verified</button>
-                  <button type="button" class="oled-sim-btn" id="sim-btn-fail" onclick="setOledSimMode('fail')">Failed</button>
-                  <button type="button" class="oled-sim-btn" id="sim-btn-unregistered" onclick="setOledSimMode('unregistered')">Not Registered</button>
-                  <button type="button" class="oled-sim-btn" id="sim-btn-enroll" onclick="setOledSimMode('enroll')">Enroll Mode</button>
-                  <button type="button" class="oled-sim-btn" id="sim-btn-low_batt" onclick="setOledSimMode('low_batt')">Low Battery</button>
+                <div style="padding-top:0.3rem;">
+                  <div id="wifi-card-networks-list" class="esp-wifi-card-list" style="max-height:76px; min-height:32px;">
+                    <div style="text-align:center; padding:0.3rem; color:var(--text-muted); font-size:0.72rem;">Loading Wi-Fi...</div>
+                  </div>
                 </div>
               </details>
-            </div>
-          </section>
+            </section>
+          </div>
         </div>
 
-        <!-- Clean Navigation Tabs (No Emojis) -->
+        <!-- Clean Navigation Tabs -->
         <div class="esp-nav-tabs">
           <button type="button" class="esp-tab-btn active" id="tab-btn-vault" onclick="switchEspTab('vault')">
             Student Directory <span class="esp-tab-badge" id="badge-students-count">0</span>
           </button>
           <button type="button" class="esp-tab-btn" id="tab-btn-feed" onclick="switchEspTab('feed')">
-            Live Attendance Feed <span class="esp-tab-badge online" id="badge-scans-count">LIVE</span>
+            Today's Scans <span class="esp-tab-badge online" id="badge-scans-count">LIVE</span>
           </button>
           <button type="button" class="esp-tab-btn" id="tab-btn-logs" onclick="switchEspTab('logs')">
-            Diagnostics &amp; System Logs
+            Troubleshooting Logs
           </button>
         </div>
 

@@ -18,8 +18,16 @@
   const GITHUB_VERSION_URL = `https://raw.githubusercontent.com/${GITHUB_REPO}/main/app-version.json`;
   const LATEST_APK_URL = `https://github.com/${GITHUB_REPO}/releases/latest/download/VidyaOS.apk`;
 
-  // Detect whether running in Capacitor / Mobile native shell (Strictly false in web browser)
-  const isCapacitor = typeof window !== 'undefined' && (
+  // Detect Tauri Desktop shell (Windows/macOS/Linux) vs Capacitor Android shell
+  const isTauriDesktop = typeof window !== 'undefined' && (
+    typeof window.__TAURI__ !== 'undefined' ||
+    typeof window.__TAURI_IPC__ !== 'undefined' ||
+    window.location.protocol === 'tauri:' ||
+    window.location.hostname === 'tauri.localhost'
+  );
+
+  // Detect whether running in Capacitor / Mobile native shell (Strictly false on web & Tauri desktop)
+  const isCapacitor = typeof window !== 'undefined' && !isTauriDesktop && (
     window.VIDYAOS_FORCE_NATIVE === true ||
     window.VIDYAOS_IS_NATIVE === true ||
     typeof window.NativeSystemUI !== 'undefined' ||
@@ -31,8 +39,11 @@
     (window.location.protocol === 'file:' && /android_asset/i.test(window.location.pathname))
   );
 
-  window.VIDYAOS_IS_NATIVE = isCapacitor;
-  window.VIDYAOS_API_BASE = isCapacitor ? `${CLOUD_BACKEND_URL}/api/v1` : '/api/v1';
+  const isNativeShell = isCapacitor || isTauriDesktop;
+
+  window.VIDYAOS_IS_NATIVE = isNativeShell;
+  window.VIDYAOS_IS_DESKTOP = isTauriDesktop;
+  window.VIDYAOS_API_BASE = isNativeShell ? `${CLOUD_BACKEND_URL}/api/v1` : '/api/v1';
   window.VIDYAOS_CLOUD_BACKEND = CLOUD_BACKEND_URL;
 
   // Status Bar & System Windows Dynamic Theming (Meesho-Style Clarity)
@@ -129,8 +140,8 @@
     }
   }
 
-  // 2. Fetch Interceptor for Native App Context
-  if (isCapacitor) {
+  // 2. Fetch Interceptor for Native App & Desktop Context (Capacitor + Tauri)
+  if (isNativeShell) {
     const originalFetch = window.fetch;
     window.fetch = function (input, init) {
       if (typeof input === 'string') {
@@ -138,10 +149,8 @@
           input = CLOUD_BACKEND_URL + input;
         } else if (input.startsWith('api/v1') || input.startsWith('uploads')) {
           input = CLOUD_BACKEND_URL + '/' + input;
-        } else if (input.startsWith('https://localhost/api/v1') || input.startsWith('http://localhost/api/v1')) {
-          input = input.replace(/^https?:\/\/localhost/, CLOUD_BACKEND_URL);
-        } else if (input.startsWith('https://localhost/uploads') || input.startsWith('http://localhost/uploads')) {
-          input = input.replace(/^https?:\/\/localhost/, CLOUD_BACKEND_URL);
+        } else if (/^(https?|tauri):\/\/(localhost|tauri\.localhost)\/(api\/v1|uploads)/.test(input)) {
+          input = input.replace(/^(https?|tauri):\/\/(localhost|tauri\.localhost)/, CLOUD_BACKEND_URL);
         }
       } else if (input instanceof Request) {
         try {

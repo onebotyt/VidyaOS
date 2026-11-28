@@ -656,8 +656,10 @@ input[type="checkbox"]:checked::before {
 
 /* Download App Modal */
 .download-modal-card {
-  max-width: 480px;
+  max-width: 500px;
   width: 92%;
+  max-height: 90vh;
+  overflow-y: auto;
   background: #ffffff;
   border-radius: 20px;
   padding: 1.5rem;
@@ -668,6 +670,76 @@ input[type="checkbox"]:checked::before {
   box-sizing: border-box;
 }
 
+.download-modal-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  margin-bottom: 1rem;
+}
+
+.download-modal-header-left {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  min-width: 0;
+}
+
+.download-modal-app-icon {
+  width: 42px;
+  height: 42px;
+  border-radius: 12px;
+  background: linear-gradient(135deg, #1d4ed8, #2563eb);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  padding: 9px;
+  box-sizing: border-box;
+}
+
+.download-modal-app-icon svg {
+  width: 22px;
+  height: 22px;
+}
+
+.download-modal-title {
+  margin: 0;
+  font-size: 1.08rem;
+  font-weight: 800;
+  color: #0f172a;
+  line-height: 1.25;
+}
+
+.download-modal-subtitle {
+  margin: 2px 0 0;
+  font-size: 0.78rem;
+  color: #64748b;
+  line-height: 1.3;
+}
+
+.download-modal-close {
+  width: 32px;
+  height: 32px;
+  border-radius: 10px;
+  border: 1px solid #e2e8f0;
+  background: #f8fafc;
+  color: #475569;
+  font-size: 1.25rem;
+  line-height: 1;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  flex-shrink: 0;
+  transition: all 0.15s ease;
+}
+
+.download-modal-close:hover {
+  background: #e2e8f0;
+  color: #0f172a;
+}
+
 .download-platform-tabs {
   display: grid;
   grid-template-columns: repeat(3, 1fr);
@@ -675,7 +747,7 @@ input[type="checkbox"]:checked::before {
   background: #f1f5f9;
   padding: 4px;
   border-radius: 12px;
-  margin-bottom: 1.25rem;
+  margin-bottom: 1.15rem;
 }
 
 .download-tab-btn {
@@ -692,12 +764,117 @@ input[type="checkbox"]:checked::before {
   font-weight: 600;
   cursor: pointer;
   transition: all 0.2s;
+  white-space: nowrap;
 }
 
 .download-tab-btn.active {
   background: #ffffff;
   color: #1d4ed8;
   box-shadow: 0 2px 8px rgba(0, 0, 0, 0.08);
+}
+
+.download-tab-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+  width: 100%;
+}
+
+.platform-card-badge {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  padding: 0.42rem 0.75rem;
+  border-radius: 10px;
+  font-size: 0.75rem;
+  font-weight: 700;
+  flex-wrap: wrap;
+}
+
+.platform-title {
+  margin: 0;
+  font-size: 1.02rem;
+  font-weight: 800;
+  color: #0f172a;
+  line-height: 1.3;
+}
+
+.platform-desc {
+  margin: 0;
+  font-size: 0.84rem;
+  color: #475569;
+  line-height: 1.45;
+}
+
+.download-features-list {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  background: #f8fafc;
+  border: 1px solid #e2e8f0;
+  border-radius: 12px;
+  padding: 0.8rem 0.9rem;
+}
+
+.feature-item {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.55rem;
+  font-size: 0.81rem;
+  color: #334155;
+  line-height: 1.4;
+}
+
+.feature-check {
+  color: #16a34a;
+  font-weight: 800;
+  flex-shrink: 0;
+}
+
+.ios-install-steps {
+  display: flex;
+  flex-direction: column;
+  gap: 0.6rem;
+  background: #f8fafc;
+  border: 1px solid #e2e8f0;
+  border-radius: 12px;
+  padding: 0.85rem 0.95rem;
+}
+
+.ios-step-row {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.65rem;
+}
+
+.ios-step-number {
+  width: 22px;
+  height: 22px;
+  border-radius: 999px;
+  background: #1d4ed8;
+  color: #ffffff;
+  font-size: 0.75rem;
+  font-weight: 700;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  margin-top: 1px;
+}
+
+.ios-step-text {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  font-size: 0.8rem;
+  color: #334155;
+  line-height: 1.35;
+}
+
+.ios-step-text strong {
+  color: #0f172a;
+  font-size: 0.82rem;
 }
 
 .download-primary-btn {
@@ -713,6 +890,51 @@ input[type="checkbox"]:checked::before {
   cursor: pointer;
   transition: all 0.2s;
   box-sizing: border-box;
+  border: none;
+}
+
+.download-developer-credit {
+  margin-top: 1rem;
+  padding-top: 0.8rem;
+  border-top: 1px solid #e2e8f0;
+  display: flex;
+  justify-content: center;
+}
+
+.download-developer-credit .credit-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 0.78rem;
+  color: #64748b;
+  text-decoration: none;
+}
+
+.download-developer-credit .credit-link:hover {
+  color: #1d4ed8;
+}
+
+@media (max-width: 640px) {
+  .download-modal-card {
+    width: calc(100vw - 24px);
+    max-width: 100%;
+    padding: 1.05rem;
+    overflow-x: hidden;
+  }
+
+  .download-platform-tabs {
+    gap: 4px;
+    padding: 3px;
+  }
+
+  .download-tab-btn {
+    padding: 7px 4px;
+    font-size: 0.72rem;
+    gap: 4px;
+    white-space: normal;
+    line-height: 1.15;
+    flex-direction: column;
+  }
 }
 
 /* ══════════════════════════════════════════════════════════════════════════

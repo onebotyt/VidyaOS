@@ -21,13 +21,16 @@
 
 ---
 
-### 📱 Download & Install Android App (APK)
+### 📱 Mobile & 💻 Desktop Apps (Tauri + PWA + Capacitor)
 
-Get the latest native Android release directly:
-- 📲 **[Download Latest VidyaOS.apk](https://github.com/onebotyt/VidyaOS/releases/latest/download/VidyaOS.apk)**
-- **Automatic In-App Updates**: Already installed apps automatically detect updates upon startup and prompt with 1-click download.
-- **Zero Separate Code**: Built via Capacitor directly from our HTML5/CSS3/JavaScript web code.
-- **Cloud Backend**: App is frontend-only; all student and faculty database operations route securely to our cloud backend on Render.
+- **Windows & Linux Desktop App (Tauri)**: Built from `src-tauri/` via `.github/workflows/build-desktop.yml` into `.exe` / `.msi` (Windows) and `.AppImage` / `.deb` (Linux). Download directly from [GitHub Releases](https://github.com/onebotyt/VidyaOS/releases) or run locally with Rust installed:
+  ```bash
+  npm run prepare:desktop
+  npm run tauri:dev    # Run desktop window against localhost:3000
+  npm run tauri:build  # Package native installers into src-tauri/target/release/bundle/
+  ```
+- **macOS & iOS (PWA)**: Uses `manifest.webmanifest` + `sw.js` so Apple users install VidyaOS natively without third-party sideloading (Safari **File → Add to Dock…** on macOS, **Share → Add to Home Screen** on iOS).
+- **Android App (APK)**: 📲 **[Download Latest VidyaOS.apk](https://github.com/onebotyt/VidyaOS/releases/latest/download/VidyaOS.apk)** — built via Capacitor with automatic in-app updates and cloud backend routing (`mobile-bridge.js`).
 
 ---
 

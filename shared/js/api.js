@@ -17,12 +17,17 @@
       return window.VIDYAOS_API_BASE;
     }
     if (typeof window !== 'undefined') {
-      const isMobileHost =
+      const isNativeHost =
         window.location.protocol === 'file:' ||
         window.location.protocol === 'capacitor:' ||
+        window.location.protocol === 'tauri:' ||
+        window.location.hostname === 'tauri.localhost' ||
+        typeof window.__TAURI__ !== 'undefined' ||
+        typeof window.__TAURI_IPC__ !== 'undefined' ||
         Boolean(window.VIDYAOS_FORCE_NATIVE) ||
-        Boolean(window.VIDYAOS_IS_NATIVE);
-      if (isMobileHost) {
+        Boolean(window.VIDYAOS_IS_NATIVE) ||
+        Boolean(window.VIDYAOS_IS_DESKTOP);
+      if (isNativeHost) {
         return 'https://vidyaos-backend.onrender.com/api/v1';
       }
     }

@@ -96,6 +96,7 @@ const STATIC_REWRITES = [
   [/^\/faculty\/classes(\.html)?\/?$/, '/faculty/classes/index.html'],
   [/^\/faculty\/groups(\.html)?\/?$/, '/faculty/classes/index.html'],
   [/^\/faculty\/analytics\/?$/, '/faculty/reports/index.html?tab=analytics'],
+  [/^\/faculty\/student-records(\.html|\/index\.html)?\/?$/, '/faculty/students/index.html?tab=records'],
   [/^\/faculty\/assignments\/?$/, '/faculty/registers/index.html?tab=assignments'],
   [/^\/faculty\/tests\/?$/, '/faculty/registers/index.html?tab=marks'],
   [/^\/faculty\/marks\/?$/, '/faculty/registers/index.html?tab=marks'],

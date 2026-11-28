@@ -3,7 +3,8 @@
  * GLOBAL DYNAMIC PROFILE MODAL (VIEW & EDIT)
  * frontend/global-components/profile-modal/profile-modal.js
  * ══════════════════════════════════════════════════════════════
- * Reusable modal for Faculty & Student profiles.
+ * Unified modal for Faculty, Students & Alumni profiles.
+ * Option B View Footer: Close, optional Dossier, Edit.
  * Fully theme-token compliant and accessible.
  */
 
@@ -58,7 +59,7 @@
 
         <!-- Modal Body -->
         <div class="global-profile-body">
-          <!-- Top Row: Avatar on Left, Name & IDs on Right -->
+          <!-- Top Row: Avatar on Left, Name & Primary ID on Right -->
           <div class="global-profile-top">
             <div class="global-profile-avatar-wrap">
               <div class="global-profile-avatar" id="global-profile-avatar">DR</div>
@@ -80,7 +81,13 @@
               </div>
 
               <div class="global-field-box">
-                <label class="global-field-label" id="global-profile-id-label" for="global-profile-id-input">Employee ID</label>
+                <div class="global-field-label-row">
+                  <label class="global-field-label" id="global-profile-id-label" for="global-profile-id-input">Employee ID</label>
+                  <label class="global-na-toggle edit-only" id="global-profile-id-na-wrap" style="display:none;">
+                    <input type="checkbox" id="global-profile-id-na">
+                    <span>Not Avail.</span>
+                  </label>
+                </div>
                 <div class="global-field-val view-only mono" id="global-profile-id-val">—</div>
                 <input type="text" class="global-field-input edit-only mono" id="global-profile-id-input" placeholder="Identifier">
               </div>
@@ -89,29 +96,43 @@
 
           <!-- 2-Column Info Grid -->
           <div class="global-profile-grid">
+            <!-- Student Only: Class Roll # -->
+            <div class="global-field-box student-only-field" id="global-profile-roll-box">
+              <label class="global-field-label" for="global-profile-roll-input">Class Roll #</label>
+              <div class="global-field-val view-only mono" id="global-profile-roll-val">—</div>
+              <input type="text" class="global-field-input edit-only mono" id="global-profile-roll-input" placeholder="e.g. 01" maxlength="2" inputmode="numeric">
+            </div>
+
+            <!-- Student Only: UBTER Reg # -->
+            <div class="global-field-box student-only-field" id="global-profile-reg-box">
+              <label class="global-field-label" for="global-profile-reg-input">UBTER Reg. #</label>
+              <div class="global-field-val view-only mono" id="global-profile-reg-val">—</div>
+              <input type="text" class="global-field-input edit-only mono" id="global-profile-reg-input" placeholder="e.g. 123456" maxlength="16">
+            </div>
+
             <!-- Email Box -->
             <div class="global-field-box">
-              <label class="global-field-label">Email id</label>
+              <label class="global-field-label" for="global-profile-email-input">Email id</label>
               <div class="global-field-val with-icon view-only" id="global-profile-email-val">
                 <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="2" y="4" width="20" height="16" rx="2"/><path d="m22 7-8.97 5.7a1.94 1.94 0 0 1-2.06 0L2 7"/></svg>
                 <span id="global-profile-email-text">—</span>
               </div>
-              <input type="email" class="global-field-input edit-only" id="global-profile-email-input" readonly style="opacity:0.85; cursor:not-allowed;">
+              <input type="email" class="global-field-input edit-only" id="global-profile-email-input" placeholder="email@example.com">
             </div>
 
             <!-- Phone Box -->
             <div class="global-field-box">
-              <label class="global-field-label">Phone Number</label>
+              <label class="global-field-label" for="global-profile-phone-input">Phone Number</label>
               <div class="global-field-val with-icon view-only" id="global-profile-phone-val">
                 <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72 12.84 12.84 0 0 0 .7 2.81 2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45 12.84 12.84 0 0 0 2.81.7A2 2 0 0 1 22 16.92z"/></svg>
                 <span id="global-profile-phone-text">—</span>
               </div>
-              <input type="tel" class="global-field-input edit-only" id="global-profile-phone-input" placeholder="10-digit number">
+              <input type="tel" class="global-field-input edit-only" id="global-profile-phone-input" placeholder="10-digit number" maxlength="10" inputmode="numeric">
             </div>
 
             <!-- Department Box -->
             <div class="global-field-box">
-              <label class="global-field-label" id="global-profile-dept-label">Primary Department</label>
+              <label class="global-field-label" id="global-profile-dept-label" for="global-profile-dept-select">Primary Department</label>
               <div class="global-field-val with-icon view-only" id="global-profile-dept-val">
                 <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="4" y="2" width="16" height="20" rx="2"/><line x1="9" y1="22" x2="9" y2="2"/><line x1="15" y1="22" x2="15" y2="2"/></svg>
                 <span id="global-profile-dept-text">—</span>
@@ -121,16 +142,17 @@
               </select>
             </div>
 
-            <!-- Student Only: Year / Semester / Class -->
-            <div class="global-field-box student-only-field" id="global-profile-academic-box" style="display:none;">
-              <label class="global-field-label" id="global-profile-academic-label">Year / Semester / Class</label>
+            <!-- Student Only: Semester / Program -->
+            <div class="global-field-box student-only-field" id="global-profile-academic-box">
+              <label class="global-field-label" id="global-profile-academic-label" for="global-profile-sem-select">Semester / Year</label>
               <div class="global-field-val view-only" id="global-profile-academic-val">—</div>
-              <input type="text" class="global-field-input edit-only" id="global-profile-academic-input" placeholder="e.g. 3rd Year / 5th Sem">
+              <select class="global-field-select edit-only" id="global-profile-sem-select" style="display:none;"></select>
+              <input type="text" class="global-field-input edit-only" id="global-profile-academic-input" placeholder="e.g. Sem 5 (Year 3)">
             </div>
 
             <!-- Account Status Box -->
             <div class="global-field-box">
-              <label class="global-field-label">Account Status</label>
+              <label class="global-field-label" for="global-profile-status-select">Account Status</label>
               <div class="view-only" id="global-profile-status-val">
                 <span class="global-status-pill active" id="global-profile-status-pill">
                   <span class="global-status-dot"></span>
@@ -150,13 +172,16 @@
           <div class="global-profile-msg" id="global-profile-msg" style="display:none;"></div>
         </div>
 
-        <!-- Footer Actions -->
+        <!-- Footer Actions (Option B: Minimal Close, optional Dossier, Edit) -->
         <div class="global-profile-footer">
-          <!-- View Mode Footer -->
           <div class="global-profile-footer-view view-only">
             <button type="button" class="btn btn-secondary btn-sm" id="global-profile-btn-close">
               <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
               <span>Close</span>
+            </button>
+            <button type="button" class="btn btn-secondary btn-sm" id="global-profile-btn-dossier" style="display:none;">
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/></svg>
+              <span>Dossier</span>
             </button>
             <button type="button" class="btn btn-primary btn-sm" id="global-profile-btn-edit">
               <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M17 3a2.828 2.828 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5L17 3z"/></svg>
@@ -164,7 +189,6 @@
             </button>
           </div>
 
-          <!-- Edit Mode Footer -->
           <div class="global-profile-footer-edit edit-only">
             <button type="button" class="btn btn-secondary btn-sm" id="global-profile-btn-cancel">
               <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
@@ -184,49 +208,74 @@
     bindModalEvents();
   }
 
+  function applyIdentifierNotAvailableState(isNa) {
+    const idInp = document.getElementById('global-profile-id-input');
+    if (!idInp) return;
+    if (isNa) {
+      idInp.dataset.prevValue = idInp.value;
+      idInp.value = '';
+      idInp.disabled = true;
+      idInp.placeholder = 'Not Assigned';
+    } else {
+      idInp.disabled = false;
+      idInp.placeholder = currentConfig?.data?.identifierLabel || (currentConfig?.type === 'STUDENT' ? '11-digit UBTER Roll No' : 'Identifier');
+      if (idInp.dataset.prevValue && !idInp.value) {
+        idInp.value = idInp.dataset.prevValue;
+      }
+    }
+  }
+
   function bindModalEvents() {
     if (!modalEl) return;
 
-    // Backdrop click
     modalEl.addEventListener('click', function (e) {
-      if (e.target === modalEl) {
-        GlobalProfileModal.close();
-      }
+      if (e.target === modalEl) GlobalProfileModal.close();
     });
 
-    // Close buttons
     const closeBtn = document.getElementById('global-profile-close-btn');
     if (closeBtn) closeBtn.onclick = () => GlobalProfileModal.close();
 
     const viewCloseBtn = document.getElementById('global-profile-btn-close');
     if (viewCloseBtn) viewCloseBtn.onclick = () => GlobalProfileModal.close();
 
-    // Edit button -> Switch to Edit mode
+    const dossierBtn = document.getElementById('global-profile-btn-dossier');
+    if (dossierBtn) {
+      dossierBtn.onclick = () => {
+        if (currentConfig && typeof currentConfig.onOpenDossier === 'function') {
+          const dataSnapshot = currentConfig.data;
+          GlobalProfileModal.close();
+          currentConfig.onOpenDossier(dataSnapshot);
+        }
+      };
+    }
+
     const editBtn = document.getElementById('global-profile-btn-edit');
     if (editBtn) {
       editBtn.onclick = () => {
+        hideMessage();
         GlobalProfileModal.setMode('edit');
       };
     }
 
-    // Cancel button -> Revert to View mode
     const cancelBtn = document.getElementById('global-profile-btn-cancel');
     if (cancelBtn) {
       cancelBtn.onclick = () => {
         hideMessage();
+        populateData(currentConfig);
         GlobalProfileModal.setMode('view');
       };
     }
 
-    // Save button
     const saveBtn = document.getElementById('global-profile-btn-save');
     if (saveBtn) {
-      saveBtn.onclick = async () => {
-        await handleSave();
-      };
+      saveBtn.onclick = async () => handleSave();
     }
 
-    // Photo button
+    const naCheck = document.getElementById('global-profile-id-na');
+    if (naCheck) {
+      naCheck.onchange = () => applyIdentifierNotAvailableState(naCheck.checked);
+    }
+
     const photoBtn = document.getElementById('global-profile-photo-btn');
     const photoInput = document.getElementById('global-profile-photo-input');
     if (photoBtn && photoInput) {
@@ -239,12 +288,14 @@
       };
     }
 
-    // Keyboard Escape
-    document.addEventListener('keydown', function (e) {
-      if (e.key === 'Escape' && modalEl && modalEl.classList.contains('open')) {
-        GlobalProfileModal.close();
-      }
-    });
+    if (!window._globalProfileEscBound) {
+      window._globalProfileEscBound = true;
+      document.addEventListener('keydown', function (e) {
+        if (e.key === 'Escape' && modalEl && modalEl.classList.contains('open')) {
+          GlobalProfileModal.close();
+        }
+      });
+    }
   }
 
   function showMessage(msg, isError = true) {
@@ -268,8 +319,13 @@
 
     const nameInput = document.getElementById('global-profile-name-input');
     const idInput = document.getElementById('global-profile-id-input');
+    const naCheck = document.getElementById('global-profile-id-na');
+    const rollInput = document.getElementById('global-profile-roll-input');
+    const regInput = document.getElementById('global-profile-reg-input');
+    const emailInput = document.getElementById('global-profile-email-input');
     const phoneInput = document.getElementById('global-profile-phone-input');
     const deptSelect = document.getElementById('global-profile-dept-select');
+    const semSelect = document.getElementById('global-profile-sem-select');
     const academicInput = document.getElementById('global-profile-academic-input');
     const statusSelect = document.getElementById('global-profile-status-select');
     const saveBtn = document.getElementById('global-profile-btn-save');
@@ -277,39 +333,69 @@
     const name = nameInput ? nameInput.value.trim() : '';
     if (!name) {
       showMessage('Please enter a valid full name.', true);
-      nameInput.focus();
+      if (nameInput) nameInput.focus();
       return;
     }
 
+    const semVal = semSelect && semSelect.style.display !== 'none' ? Number(semSelect.value) : null;
     const payload = {
       id: currentConfig.data ? currentConfig.data.id : null,
       name,
-      identifier: idInput ? idInput.value.trim() : '',
+      identifier: (naCheck && naCheck.checked) ? '' : (idInput ? idInput.value.trim() : ''),
+      identifierNotAvailable: Boolean(naCheck && naCheck.checked),
+      classRollNo: rollInput ? rollInput.value.trim() : '',
+      registrationNo: regInput ? regInput.value.trim() : '',
+      email: emailInput ? emailInput.value.trim() : '',
       phone: phoneInput ? phoneInput.value.trim() : '',
       departmentId: deptSelect ? deptSelect.value : '',
-      academic: academicInput ? academicInput.value.trim() : '',
+      semester: semVal || (currentConfig.data ? currentConfig.data.semester : null),
+      year: semVal ? Math.ceil(semVal / 2) : (currentConfig.data ? currentConfig.data.year : null),
+      academic: semVal && semSelect.selectedIndex >= 0
+        ? semSelect.options[semSelect.selectedIndex].text
+        : (academicInput ? academicInput.value.trim() : ''),
       status: statusSelect ? statusSelect.value : 'ACTIVE'
     };
+
+    if (typeof currentConfig.validate === 'function') {
+      const validationErr = currentConfig.validate(payload);
+      if (validationErr) {
+        showMessage(validationErr, true);
+        return;
+      }
+    }
 
     try {
       if (saveBtn) {
         saveBtn.disabled = true;
-        saveBtn.innerHTML = `<span>Saving...</span>`;
+        saveBtn.innerHTML = '<span>Saving...</span>';
       }
       hideMessage();
 
-      await currentConfig.onSave(payload);
+      const updatedData = await currentConfig.onSave(payload);
 
-      // Update internal data so view mode reflects changes immediately
       if (currentConfig.data) {
         currentConfig.data.name = payload.name;
-        currentConfig.data.identifier = payload.identifier;
+        currentConfig.data.identifier = payload.identifierNotAvailable ? 'Not Assigned' : (payload.identifier || '—');
+        currentConfig.data.identifierNotAvailable = payload.identifierNotAvailable;
+        currentConfig.data.classRollNo = payload.classRollNo;
+        currentConfig.data.registrationNo = payload.registrationNo;
+        currentConfig.data.email = payload.email;
         currentConfig.data.phone = payload.phone;
         currentConfig.data.departmentId = payload.departmentId;
-        if (deptSelect && deptSelect.selectedIndex >= 0) {
+        if (deptSelect && deptSelect.selectedIndex >= 0 && deptSelect.value) {
           currentConfig.data.departmentName = deptSelect.options[deptSelect.selectedIndex].text;
         }
+        if (payload.semester) {
+          currentConfig.data.semester = payload.semester;
+          currentConfig.data.year = payload.year;
+        }
+        if (payload.academic) {
+          currentConfig.data.academicValue = payload.academic;
+        }
         currentConfig.data.status = payload.status;
+        if (updatedData && typeof updatedData === 'object') {
+          Object.assign(currentConfig.data, updatedData);
+        }
       }
 
       GlobalProfileModal.setMode('view');
@@ -327,21 +413,35 @@
     }
   }
 
+  function resolveStatusMeta(rawStatus) {
+    const code = String(rawStatus || 'ACTIVE').toUpperCase();
+    if (code === 'TRANSFERRED' || code === 'DETAINED') {
+      return { code, pillClass: 'warning', label: code === 'TRANSFERRED' ? 'Transferred' : 'Detained' };
+    }
+    if (code === 'ALUMNI' || code === 'COMPLETED' || code === 'GRADUATED' || code === 'PASSOUT') {
+      return { code, pillClass: 'warning', label: 'Alumni / Passout' };
+    }
+    if (code === 'WITHDRAWN' || code === 'INACTIVE' || code === 'SUSPENDED') {
+      return {
+        code,
+        pillClass: 'inactive',
+        label: code === 'WITHDRAWN' ? 'Withdrawn' : (code === 'SUSPENDED' ? 'Suspended' : 'Inactive')
+      };
+    }
+    return { code: code === 'ENROLLED' ? 'ENROLLED' : 'ACTIVE', pillClass: 'active', label: 'Active' };
+  }
+
   function populateData(config) {
     const d = config.data || {};
-    const type = config.type || 'FACULTY'; // 'FACULTY' | 'STUDENT'
+    const type = config.type || 'FACULTY';
     const card = document.getElementById('global-profile-card');
-    if (card) {
-      card.setAttribute('data-type', type);
-    }
+    if (card) card.setAttribute('data-type', type);
 
-    // Title
     const titleEl = document.getElementById('global-profile-title');
     if (titleEl) {
       titleEl.textContent = config.title || (type === 'STUDENT' ? 'Student Profile' : 'Faculty Profile');
     }
 
-    // Avatar
     const avatarEl = document.getElementById('global-profile-avatar');
     if (avatarEl) {
       if (d.avatarUrl) {
@@ -358,29 +458,52 @@
       }
     }
 
-    // Name
     const nameVal = document.getElementById('global-profile-name-val');
     const nameInp = document.getElementById('global-profile-name-input');
     if (nameVal) nameVal.textContent = d.name || '—';
     if (nameInp) nameInp.value = d.name || '';
 
-    // Identifier (Employee ID vs UBTER Roll No)
     const idLabel = document.getElementById('global-profile-id-label');
     const idVal = document.getElementById('global-profile-id-val');
     const idInp = document.getElementById('global-profile-id-input');
+    const naWrap = document.getElementById('global-profile-id-na-wrap');
+    const naCheck = document.getElementById('global-profile-id-na');
     const idLabelText = d.identifierLabel || (type === 'STUDENT' ? 'UBTER Roll No' : 'Employee ID');
+    const isNa = Boolean(d.identifierNotAvailable || !d.identifier || String(d.identifier).toLowerCase() === 'not assigned');
+
     if (idLabel) idLabel.textContent = idLabelText;
-    if (idVal) idVal.textContent = d.identifier || '—';
+    if (idVal) idVal.textContent = isNa ? (type === 'STUDENT' ? 'Not Assigned' : '—') : d.identifier;
     if (idInp) {
-      idInp.value = d.identifier || '';
-      idInp.placeholder = idLabelText;
+      idInp.value = isNa ? '' : (d.identifier || '');
+      idInp.disabled = Boolean(config.allowIdentifierNotAvailable && isNa);
+      idInp.placeholder = idInp.disabled ? 'Not Assigned' : idLabelText;
+    }
+    if (naWrap && naCheck) {
+      naWrap.style.display = config.allowIdentifierNotAvailable ? 'inline-flex' : 'none';
+      naCheck.checked = Boolean(config.allowIdentifierNotAvailable && isNa);
     }
 
-    // Email
+    // Student-only Roll & Reg fields
+    const rollVal = document.getElementById('global-profile-roll-val');
+    const rollInp = document.getElementById('global-profile-roll-input');
+    const regVal = document.getElementById('global-profile-reg-val');
+    const regInp = document.getElementById('global-profile-reg-input');
+    if (rollVal) rollVal.textContent = d.classRollNo !== undefined && d.classRollNo !== null && d.classRollNo !== '' ? String(d.classRollNo).padStart(2, '0') : '—';
+    if (rollInp) rollInp.value = d.classRollNo !== undefined && d.classRollNo !== null ? String(d.classRollNo) : '';
+    if (regVal) regVal.textContent = d.registrationNo || '—';
+    if (regInp) regInp.value = d.registrationNo || '';
+
+    // Email (Faculty keeps readonly unless config.canEditEmail === true)
     const emailTxt = document.getElementById('global-profile-email-text');
     const emailInp = document.getElementById('global-profile-email-input');
     if (emailTxt) emailTxt.textContent = d.email || '—';
-    if (emailInp) emailInp.value = d.email || '';
+    if (emailInp) {
+      emailInp.value = d.email || '';
+      const editableEmail = config.canEditEmail === true;
+      emailInp.readOnly = !editableEmail;
+      emailInp.style.opacity = editableEmail ? '1' : '0.85';
+      emailInp.style.cursor = editableEmail ? 'text' : 'not-allowed';
+    }
 
     // Phone
     const phoneTxt = document.getElementById('global-profile-phone-text');
@@ -392,59 +515,81 @@
     const deptLabel = document.getElementById('global-profile-dept-label');
     const deptTxt = document.getElementById('global-profile-dept-text');
     const deptSelect = document.getElementById('global-profile-dept-select');
-    const deptLabelText = d.departmentLabel || (type === 'STUDENT' ? 'Department / Branch' : 'Primary Department');
+    const deptLabelText = d.departmentLabel || (type === 'STUDENT' ? 'Department / Standing' : 'Primary Department');
     if (deptLabel) deptLabel.textContent = deptLabelText;
-    if (deptTxt) deptTxt.textContent = d.departmentName || d.departmentCode || '—';
+    if (deptTxt) deptTxt.textContent = d.departmentDisplay || d.departmentName || d.departmentCode || '—';
 
-    // Populate department options
-    if (deptSelect && config.departments && Array.isArray(config.departments)) {
+    if (deptSelect) {
+      const deptList = Array.isArray(config.departments) && config.departments.length
+        ? config.departments
+        : (d.departmentName ? [{ id: d.departmentId || d.departmentCode || '1', name: d.departmentName, code: d.departmentCode }] : []);
       deptSelect.innerHTML = '<option value="">— Select Department —</option>' +
-        config.departments.map(dept => {
+        deptList.map(dept => {
           const id = dept.id || dept.department_id;
           const name = dept.name || dept.department_name;
           const code = dept.code || dept.department_code;
-          const isSelected = (id == d.departmentId || code == d.departmentCode) ? 'selected' : '';
+          const isSelected = (id == d.departmentId || (code && code == d.departmentCode)) ? 'selected' : '';
           return `<option value="${esc(id)}" ${isSelected}>${esc(name || code)}</option>`;
         }).join('');
-      if (config.canEditDepartment === false) {
-        deptSelect.disabled = true;
-        deptSelect.style.opacity = '0.75';
-        deptSelect.style.cursor = 'not-allowed';
+      const disableDept = config.canEditDepartment === false;
+      deptSelect.disabled = disableDept;
+      deptSelect.style.opacity = disableDept ? '0.75' : '';
+      deptSelect.style.cursor = disableDept ? 'not-allowed' : '';
+    }
+
+    // Student Semester / Cohort select or text
+    const academicVal = document.getElementById('global-profile-academic-val');
+    const semSelect = document.getElementById('global-profile-sem-select');
+    const academicInp = document.getElementById('global-profile-academic-input');
+    if (type === 'STUDENT') {
+      if (academicVal) academicVal.textContent = d.academicValue || (d.semester ? `Sem ${d.semester} (Year ${d.year || Math.ceil(d.semester / 2)})` : '—');
+      if (Array.isArray(config.semesterOptions) && config.semesterOptions.length && semSelect) {
+        semSelect.innerHTML = config.semesterOptions.map(opt => {
+          const sel = Number(opt.value) === Number(d.semester) ? 'selected' : '';
+          return `<option value="${esc(opt.value)}" ${sel}>${esc(opt.label)}</option>`;
+        }).join('');
+        semSelect.style.display = 'block';
+        if (academicInp) academicInp.style.display = 'none';
       } else {
-        deptSelect.disabled = false;
-        deptSelect.style.opacity = '';
-        deptSelect.style.cursor = '';
+        if (semSelect) semSelect.style.display = 'none';
+        if (academicInp) {
+          academicInp.style.display = 'block';
+          academicInp.value = d.academicValue || '';
+        }
       }
     }
 
-    // Student specific: Academic (Year / Semester / Class)
-    const academicBox = document.getElementById('global-profile-academic-box');
-    const academicVal = document.getElementById('global-profile-academic-val');
-    const academicInp = document.getElementById('global-profile-academic-input');
-    if (type === 'STUDENT') {
-      if (academicBox) academicBox.style.display = 'flex';
-      if (academicVal) academicVal.textContent = d.academicValue || '—';
-      if (academicInp) academicInp.value = d.academicValue || '';
-    } else {
-      if (academicBox) academicBox.style.display = 'none';
-    }
-
-    // Status
+    // Account Status
     const statusPill = document.getElementById('global-profile-status-pill');
     const statusTxt = document.getElementById('global-profile-status-text');
     const statusSelect = document.getElementById('global-profile-status-select');
-    const isInactive = (d.status === 'INACTIVE' || d.status === 'SUSPENDED');
-    if (statusPill) {
-      statusPill.className = isInactive ? 'global-status-pill inactive' : 'global-status-pill active';
-    }
-    if (statusTxt) {
-      statusTxt.textContent = isInactive ? 'Inactive' : 'Active';
-    }
+    const statusMeta = resolveStatusMeta(d.status);
+    if (statusPill) statusPill.className = `global-status-pill ${statusMeta.pillClass}`;
+    if (statusTxt) statusTxt.textContent = statusMeta.label;
     if (statusSelect) {
-      statusSelect.value = isInactive ? 'INACTIVE' : 'ACTIVE';
+      const opts = Array.isArray(config.statusOptions) && config.statusOptions.length
+        ? config.statusOptions
+        : [
+            { value: 'ACTIVE', label: '🟢 Active' },
+            { value: 'INACTIVE', label: '🔴 Inactive' }
+          ];
+      statusSelect.innerHTML = opts.map(o => `<option value="${esc(o.value)}">${esc(o.label)}</option>`).join('');
+      statusSelect.value = opts.some(o => o.value === statusMeta.code) ? statusMeta.code : opts[0].value;
+      statusSelect.disabled = config.canEditStatus === false;
+      statusSelect.style.opacity = config.canEditStatus === false ? '0.75' : '';
     }
 
-    // Can Edit permission check
+    // Photo button support
+    const photoBtn = document.getElementById('global-profile-photo-btn');
+    if (photoBtn) {
+      photoBtn.style.visibility = typeof config.onPhotoUpload === 'function' ? 'visible' : 'hidden';
+    }
+
+    // Option B Minimal Footer: Close, optional Dossier, Edit
+    const dossierBtn = document.getElementById('global-profile-btn-dossier');
+    if (dossierBtn) {
+      dossierBtn.style.display = typeof config.onOpenDossier === 'function' ? 'inline-flex' : 'none';
+    }
     const editBtn = document.getElementById('global-profile-btn-edit');
     if (editBtn) {
       editBtn.style.display = (config.canEdit !== false) ? 'inline-flex' : 'none';
@@ -457,7 +602,7 @@
       currentConfig = config || {};
       hideMessage();
       populateData(currentConfig);
-      this.setMode(config.mode || 'view');
+      this.setMode(currentConfig.mode || 'view');
 
       modalEl.removeAttribute('inert');
       modalEl.style.display = 'flex';
@@ -468,21 +613,14 @@
     setMode(mode) {
       currentMode = (mode === 'edit') ? 'edit' : 'view';
       const card = document.getElementById('global-profile-card');
-      if (card) {
-        card.setAttribute('data-mode', currentMode);
-      }
+      if (card) card.setAttribute('data-mode', currentMode);
     },
 
     close() {
       if (!modalEl) return;
-      // Prevent browser "Blocked aria-hidden because descendant retained focus" console warning
       if (document.activeElement && modalEl.contains(document.activeElement)) {
-        if (typeof document.activeElement.blur === 'function') {
-          document.activeElement.blur();
-        }
-        if (document.body && typeof document.body.focus === 'function') {
-          document.body.focus();
-        }
+        if (typeof document.activeElement.blur === 'function') document.activeElement.blur();
+        if (document.body && typeof document.body.focus === 'function') document.body.focus();
       }
       modalEl.setAttribute('inert', '');
       modalEl.classList.remove('open');

@@ -12,30 +12,19 @@
 (function () {
   'use strict';
 
-  // Auth Gate: Enforce TEACHER / HOD / SYSTEM_ADMIN authentication immediately
-  if (typeof requireFacultyAuth === 'function') {
-    const user = requireFacultyAuth(['TEACHER', 'HOD', 'SYSTEM_ADMIN', 'FACULTY', 'COMMON_FACULTY_MANAGER']);
-    if (!user) return;
-  } else if (typeof guardRoute === 'function') {
-    const user = guardRoute({ roles: ['TEACHER', 'HOD', 'SYSTEM_ADMIN', 'FACULTY', 'COMMON_FACULTY_MANAGER'] });
-    if (!user) return;
-  }
+  const B = () => window.vidyaStudentsBridge || {};
 
-  // Unified API helper with transparent token injection, credentials, & auto-refresh
   async function api(url, opts = {}) {
+    if (typeof B().api === 'function') return await B().api(url, opts);
     if (typeof fetchApi === 'function') return await fetchApi(url, opts);
-    if (typeof window.FacultyAPI?.fetch === 'function') return await window.FacultyAPI.fetch(url, opts);
-    const token = (typeof getAuthToken === 'function' ? getAuthToken() : '') ||
-      localStorage.getItem('access_token') ||
-      localStorage.getItem('token') ||
-      localStorage.getItem('authToken');
+    const token = localStorage.getItem('access_token') || localStorage.getItem('token') || '';
     const fullUrl = url.startsWith('/api/') ? url : `/api/v1${url.startsWith('/') ? url : '/' + url}`;
     const res = await fetch(fullUrl, {
       ...opts,
       credentials: opts.credentials || 'include',
       headers: {
         'Content-Type': 'application/json',
-        ...(token ? { 'Authorization': `Bearer ${token}` } : {}),
+        ...(token ? { Authorization: `Bearer ${token}` } : {}),
         ...(opts.headers || {})
       }
     });
@@ -66,26 +55,13 @@
   };
 
   function escapeHtml(str) {
-    if (!str) return '';
-    return String(str)
-      .replace(/&/g, '&amp;')
-      .replace(/</g, '&lt;')
-      .replace(/>/g, '&gt;')
-      .replace(/"/g, '&quot;')
-      .replace(/'/g, '&#039;');
+    if (typeof B().esc === 'function') return B().esc(str);
+    return str == null ? '' : String(str).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;');
   }
 
   function showToast(msg, type = 'info') {
-    const container = document.getElementById('toast-container');
-    if (!container) return;
-    const toast = document.createElement('div');
-    toast.className = `toast-item toast-${type}`;
-    toast.innerHTML = `<span>${escapeHtml(msg)}</span>`;
-    container.appendChild(toast);
-    setTimeout(() => {
-      toast.classList.add('toast-fade');
-      setTimeout(() => toast.remove(), 400);
-    }, 3200);
+    if (typeof B().notify === 'function') return B().notify(msg, type);
+    if (typeof window.showToast === 'function') return window.showToast(msg, type);
   }
 
   // 1. Load Filter Options
@@ -114,7 +90,7 @@
           `<option value="${s.id}" ${s.is_current ? 'selected' : ''}>${escapeHtml(s.name || s.label)}</option>`
         ).join('');
       const current = state.filterOptions.sessions.find(s => s.is_current);
-      if (current) state.filters.session_id = current.id;
+      if (current) state.filters.session_id = String(current.id);
     }
 
     if (cohortSessionSelect && state.filterOptions.sessions) {
@@ -140,18 +116,10 @@
     }
   }
 
-  // 2. Load Student Records
-  async function loadStudentRecords() {
-    const tbody = document.getElementById('rec-table-body');
-    if (tbody) {
-      tbody.innerHTML = `
-        <tr>
-          <td colspan="6" class="rec-loading-cell">
-            <div class="rec-spinner"></div>
-            <span>Fetching academic records...</span>
-          </td>
-        </tr>
-      `;
+  // 2. Query Academic & Coursework Records for Unified Table + Work Grid
+  async function loadRecordsQuery(overrideFilters = null) {
+    if (overrideFilters) {
+      state.filters = { ...state.filters, ...overrideFilters };
     }
 
     try {
@@ -170,180 +138,24 @@
         state.records = json.records || (json.meta?.is_work_search ? json.data : []) || [];
         state.isWorkSearch = Boolean(json.meta?.is_work_search);
         state.searchMeta = json.meta || null;
-        renderStudentRecords(state.students, state.records);
+        renderWorkRecordsSection(state.records);
       } else {
         state.students = [];
         state.records = [];
         state.isWorkSearch = false;
         state.searchMeta = null;
-        renderStudentRecords([], []);
+        renderWorkRecordsSection([]);
       }
+      return { students: state.students, records: state.records, isWorkSearch: state.isWorkSearch, meta: state.searchMeta };
     } catch (err) {
-      console.error('Failed to load students:', err);
-      renderStudentRecords([], []);
+      console.error('Failed to query student records:', err);
+      renderWorkRecordsSection([]);
+      return { students: [], records: [], isWorkSearch: false, meta: null };
     }
   }
 
-  function getStudentInitials(name) {
-    if (!name) return 'ST';
-    const parts = name.trim().split(/\s+/);
-    if (parts.length >= 2) {
-      return (parts[0][0] + parts[parts.length - 1][0]).toUpperCase();
-    }
-    return parts[0].substring(0, 2).toUpperCase();
-  }
-
-  function renderStudentRecords(rawStudents, records = []) {
-    // 0. Deduplicate students by id to ensure clean 1-per-student listing
-    const studentMap = new Map();
-    (rawStudents || []).forEach(s => {
-      if (!studentMap.has(s.id)) {
-        studentMap.set(s.id, s);
-      }
-    });
-    const students = Array.from(studentMap.values());
-
-    // 1. SECTION 1: Showing Students
-    const tbody = document.getElementById('rec-table-body');
-    const stuCountEl = document.getElementById('rec-students-count') || document.getElementById('rec-records-count');
-    const cohortTag = document.getElementById('rec-active-cohort-tag');
-
-    if (stuCountEl) {
-      stuCountEl.textContent = `Showing ${students.length} student${students.length === 1 ? '' : 's'}`;
-    }
-
-    if (cohortTag) {
-      let desc = 'All Cohorts';
-      if (state.filters.search && state.filters.search.trim()) {
-        desc = `Search • ${escapeHtml(state.filters.search.trim())}`;
-      } else if (state.filters.semester) {
-        desc = `Semester ${state.filters.semester}`;
-      } else if (state.filters.year) {
-        desc = `Year ${state.filters.year}`;
-      }
-      if (state.filters.batch) desc += ` • Batch ${state.filters.batch}`;
-      cohortTag.textContent = desc;
-    }
-
-    if (tbody) {
-      if (!students || students.length === 0) {
-        tbody.innerHTML = `
-          <tr>
-            <td colspan="6" class="rec-empty-cell">
-              <div class="rec-empty-state-wrap">
-                <svg width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="10"></circle><line x1="8" y1="12" x2="16" y2="12"></line></svg>
-                <p>No student records found matching the active filters.</p>
-                <button type="button" class="btn-rec-empty-reset" onclick="resetFilters()">Clear Filters</button>
-              </div>
-            </td>
-          </tr>
-        `;
-      } else {
-        tbody.innerHTML = students.map((s, idx) => {
-          const roll = s.class_roll_no || idx + 1;
-          const enroll = s.official_enrollment_no || '--';
-          const name = s.full_name || 'Unnamed Student';
-          const reg = s.registration_no ? `Reg: ${s.registration_no}` : '';
-          const cohort = s.current_semester ? `Y${s.current_year || Math.ceil(s.current_semester / 2)} • Sem ${s.current_semester}` : '--';
-          const batch = s.batch_label || (s.admission_year ? `Batch ${s.admission_year}` : '--');
-          const initials = getStudentInitials(name);
-          const attPct = typeof s.attendance_percentage === 'number' ? s.attendance_percentage : 100;
-          const attClass = attPct < 75 ? 'low' : (attPct < 85 ? 'warning' : 'good');
-
-          return `
-            <tr id="student-row-${s.id}" class="rec-student-row" onclick="handleStudentRowClick(event, ${s.id})" title="Tap to view ${escapeHtml(name)}'s Dossier">
-              <td class="rec-roll-cell">
-                <span class="rec-roll-pill">${escapeHtml(String(roll))}</span>
-              </td>
-              <td class="col-enrollment rec-enroll-cell">
-                <span class="rec-enroll-badge">${escapeHtml(enroll)}</span>
-              </td>
-              <td class="rec-student-main-cell">
-                <div class="rec-name-cell">
-                  <div class="rec-student-avatar-squircle" aria-hidden="true">${initials}</div>
-                  <div class="rec-student-meta-block">
-                    <div class="rec-student-title-line">
-                      <span class="rec-mobile-roll-pill">#${escapeHtml(String(roll))}</span>
-                      <strong class="rec-student-name">${escapeHtml(name)}</strong>
-                    </div>
-                    <div class="rec-student-sub-line">
-                      ${reg ? `<span class="rec-student-reg-chip"><svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><rect x="3" y="4" width="18" height="16" rx="2"></rect><circle cx="9" cy="10" r="2"></circle><line x1="15" y1="8" x2="17" y2="8"></line><line x1="15" y1="12" x2="17" y2="12"></line></svg>${escapeHtml(reg)}</span>` : ''}
-                      ${cohort !== '--' ? `<span class="rec-student-cohort-chip">${escapeHtml(cohort)}</span>` : ''}
-                      <span class="rec-student-att-chip ${attClass}">${attPct}% Att.</span>
-                    </div>
-                  </div>
-                </div>
-              </td>
-              <td class="col-cohort"><span class="rec-cohort-pill">${cohort}</span></td>
-              <td class="col-batch"><span class="rec-batch-pill">${escapeHtml(batch)}</span></td>
-              <td class="rec-action-cell" onclick="event.stopPropagation()">
-                <div class="rec-actions-btn-group">
-                  <button type="button" class="btn-rec-dossier-quick" onclick="openStudentDossier(${s.id})" title="View Academic Dossier">
-                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-                      <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path>
-                      <polyline points="14 2 14 8 20 8"></polyline>
-                      <line x1="16" y1="13" x2="8" y2="13"></line>
-                      <line x1="16" y1="17" x2="8" y2="17"></line>
-                    </svg>
-                    <span class="desktop-only-text">Dossier</span>
-                  </button>
-                  <button type="button" class="rec-kebab-btn" onclick="toggleRecordKebab(event, ${s.id})" title="Actions" aria-label="Actions">
-                    <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor">
-                      <circle cx="12" cy="5" r="2"></circle>
-                      <circle cx="12" cy="12" r="2"></circle>
-                      <circle cx="12" cy="19" r="2"></circle>
-                    </svg>
-                  </button>
-                  <div class="rec-dropdown-menu" id="rec-dropdown-${s.id}">
-                    <button type="button" class="rec-dropdown-item" onclick="openStudentDossier(${s.id})">
-                      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-                        <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path>
-                        <polyline points="14 2 14 8 20 8"></polyline>
-                        <line x1="16" y1="13" x2="8" y2="13"></line>
-                        <line x1="16" y1="17" x2="8" y2="17"></line>
-                        <polyline points="10 9 9 9 8 9"></polyline>
-                      </svg>
-                      <span>View Academic Dossier</span>
-                    </button>
-                    <button type="button" class="rec-dropdown-item" onclick="quickExportBioData(${s.id})">
-                      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-                        <path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"></path>
-                        <circle cx="12" cy="7" r="4"></circle>
-                      </svg>
-                      <span>Export Personal Details (Bio-Data)</span>
-                    </button>
-                    <button type="button" class="rec-dropdown-item" onclick="quickExportStudent(${s.id}, 'excel')">
-                      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-                        <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path>
-                        <polyline points="14 2 14 8 20 8"></polyline>
-                      </svg>
-                      <span>Export Dossier (.xlsx)</span>
-                    </button>
-                    <button type="button" class="rec-dropdown-item" onclick="quickExportStudent(${s.id}, 'doc')">
-                      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-                        <path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"></path>
-                        <path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"></path>
-                      </svg>
-                      <span>Export Dossier (.doc)</span>
-                    </button>
-                    <button type="button" class="rec-dropdown-item" onclick="quickExportStudent(${s.id}, 'pdf')">
-                      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-                        <polyline points="6 9 6 2 18 2 18 9"></polyline>
-                        <path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"></path>
-                        <rect x="6" y="14" width="12" height="8"></rect>
-                      </svg>
-                      <span>Export / Print Dossier (PDF)</span>
-                    </button>
-                  </div>
-                </div>
-              </td>
-            </tr>
-          `;
-        }).join('');
-      }
-    }
-
-    // 2. SECTION 2: Showing Records
+  function renderWorkRecordsSection(records = []) {
+    // 2. SECTION 2: Showing Matching Coursework & Evaluation Records
     const secRecords = document.getElementById('sec-showing-records');
     const recCountEl = document.getElementById('rec-records-count');
     const workBadgeEl = document.getElementById('rec-work-badge');
@@ -369,8 +181,7 @@
           const roll = item.class_roll_no || idx + 1;
           const enroll = item.official_enrollment_no || '--';
           const name = item.full_name || 'Student';
-          const cohort = item.current_semester ? `Y${item.current_year || Math.ceil(item.current_semester / 2)} • Sem ${item.current_semester}` : '--';
-          const batch = item.batch_label || '--';
+          const cohort = item.current_semester ? `Sem ${item.current_semester}` : '--';
           const workTitle = item.assessment_title || 'Coursework Item';
           const subName = item.subject_name || '';
           const docPath = item.file_path;
@@ -382,30 +193,33 @@
 
           return `
             <tr id="work-item-row-${item.assessment_id}-${item.student_id}">
-              <td class="rec-roll-cell">${escapeHtml(String(roll))}</td>
-              <td class="col-enrollment rec-enroll-cell">${escapeHtml(enroll)}</td>
               <td>
-                <div class="rec-name-cell">
-                  <span class="rec-student-name">${escapeHtml(name)}</span>
-                  <span class="rec-work-badge" title="${escapeHtml(workTitle)}">
-                    ${escapeHtml(workTitle)}${subName ? ` • ${escapeHtml(subName)}` : ''}
-                  </span>
+                <div class="rec-work-student-cell">
+                  <div class="rec-work-student-top">
+                    <span class="stu-roll-badge">${escapeHtml(String(roll))}</span>
+                    <strong class="rec-work-student-name">${escapeHtml(name)}</strong>
+                  </div>
+                  <div class="rec-work-student-sub">${escapeHtml(enroll)} &bull; ${escapeHtml(cohort)}</div>
                 </div>
               </td>
-              <td class="col-cohort">${cohort}</td>
-              <td class="col-batch">${escapeHtml(batch)}</td>
+              <td>
+                <div class="rec-work-item-cell">
+                  <div class="rec-work-title" title="${escapeHtml(workTitle)}">${escapeHtml(workTitle)}</div>
+                  ${subName ? `<div class="rec-work-sub">${escapeHtml(subName)}</div>` : ''}
+                </div>
+              </td>
               <td class="rec-doc-cell" style="text-align: center;">
                 ${hasDoc ? `
                   <div class="rec-doc-actions">
                     <button type="button" class="btn-rec-doc btn-rec-view" onclick="openDocumentPreview('${escapeHtml(docPath)}', '${escapeHtml(docName)}', '${escapeHtml(name)}', '${escapeHtml(workTitle)}')" title="Preview file without downloading">
-                      <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                      <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
                         <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"></path>
                         <circle cx="12" cy="12" r="3"></circle>
                       </svg>
                       <span>View</span>
                     </button>
                     <a href="${escapeHtml(docPath)}" download="${escapeHtml(docName)}" class="btn-rec-doc btn-rec-download" title="Download ${escapeHtml(docName)}">
-                      <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                      <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
                         <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path>
                         <polyline points="7 10 12 15 17 10"></polyline>
                         <line x1="12" y1="15" x2="12" y2="3"></line>
@@ -414,7 +228,7 @@
                     </a>
                   </div>
                 ` : `
-                  <span class="rec-doc-pending">No submission</span>
+                  <span class="rec-doc-pending">No file</span>
                 `}
               </td>
               <td class="rec-marks-cell" style="text-align: center;">
@@ -425,13 +239,13 @@
             </tr>
           `;
         }).join('');
-      } else if (hasActiveSearch) {
+      } else if (hasActiveSearch && state.isWorkSearch) {
         secRecords.style.display = 'block';
         if (recCountEl) recCountEl.textContent = 'Showing 0 records';
         if (workBadgeEl) workBadgeEl.textContent = 'No Records Found';
         workTbody.innerHTML = `
           <tr>
-            <td colspan="7" class="rec-empty-cell">
+            <td colspan="4" class="rec-empty-cell">
               No coursework records found matching the active search query.
             </td>
           </tr>
@@ -468,7 +282,7 @@
 
     if (ext === 'pdf') {
       bodyEl.innerHTML = `
-        <iframe src="${filePath}#toolbar=1" style="width:100%; height:100%; border:none; background:#ffffff;"></iframe>
+        <iframe src="${filePath}#toolbar=1" style="width:100%; height:100%; border:none; background:var(--bg-card);"></iframe>
       `;
     } else if (['jpg', 'jpeg', 'png', 'webp', 'gif', 'svg'].includes(ext)) {
       bodyEl.innerHTML = `
@@ -1054,228 +868,20 @@
     if (modal) modal.style.display = 'none';
   };
 
-  // 3. Dropdown Menu Toggle with Dynamic Flip-up & Row Stacking
-  window.toggleRecordKebab = function (e, id) {
-    e.stopPropagation();
-    const allDropdowns = document.querySelectorAll('.rec-dropdown-menu');
-    const target = document.getElementById(`rec-dropdown-${id}`);
-    const currentRow = e.currentTarget.closest('.rec-student-row');
-
-    // Reset all other rows' z-index & class
-    document.querySelectorAll('.rec-student-row').forEach(r => {
-      r.classList.remove('kebab-open');
-      r.style.zIndex = '';
-    });
-
-    allDropdowns.forEach(d => {
-      if (d !== target) d.classList.remove('show', 'flip-up');
-    });
-
-    if (target) {
-      const isVisible = target.classList.contains('show');
-      if (!isVisible) {
-        if (currentRow) {
-          currentRow.classList.add('kebab-open');
-          currentRow.style.zIndex = '50';
-        }
-        const btnRect = e.currentTarget.getBoundingClientRect();
-        const spaceBelow = window.innerHeight - btnRect.bottom;
-        if (spaceBelow < 220) {
-          target.classList.add('flip-up');
-        } else {
-          target.classList.remove('flip-up');
-        }
-        target.classList.add('show');
-      } else {
-        target.classList.remove('show', 'flip-up');
-        if (currentRow) {
-          currentRow.classList.remove('kebab-open');
-          currentRow.style.zIndex = '';
-        }
-      }
-    }
-  };
-
-  document.addEventListener('click', () => {
-    document.querySelectorAll('.rec-dropdown-menu').forEach(d => d.classList.remove('show', 'flip-up'));
-    document.querySelectorAll('.rec-student-row').forEach(r => {
-      r.classList.remove('kebab-open');
-      r.style.zIndex = '';
-    });
-  });
-
-  // 4. Mobile & Touch Row Click Handler
-  window.handleStudentRowClick = function (event, studentId) {
-    if (
-      event.target.closest('.rec-action-cell') ||
-      event.target.closest('button') ||
-      event.target.closest('a') ||
-      event.target.closest('.rec-dropdown-menu') ||
-      window.getSelection().toString()
-    ) {
-      return;
-    }
-    openStudentDossier(studentId);
-  };
-
-  // Mobile Advanced Filters Toggle
-  window.toggleAdvancedFilters = function () {
-    const grid = document.getElementById('rec-filter-grid');
+  // Advanced Academic Filters Toggle (Unified Toolbar -> Collapsible Bar)
+  window.toggleAdvancedFilters = function (forceOpen = null) {
+    const panel = document.getElementById('stu-advanced-filters');
     const btn = document.getElementById('btn-toggle-filters');
-    if (!grid) return;
-    const isNowOpen = grid.classList.toggle('is-open');
-    grid.classList.remove('is-collapsed');
-    if (!isNowOpen) {
-      grid.classList.add('is-collapsed');
-    }
+    if (!panel) return;
+    const isNowOpen = forceOpen === true
+      ? (panel.classList.add('is-open'), panel.classList.remove('is-collapsed'), true)
+      : (forceOpen === false
+        ? (panel.classList.remove('is-open'), panel.classList.add('is-collapsed'), false)
+        : (panel.classList.toggle('is-open'), panel.classList.toggle('is-collapsed', !panel.classList.contains('is-open')), panel.classList.contains('is-open')));
     if (btn) {
       btn.setAttribute('aria-expanded', String(isNowOpen));
       btn.classList.toggle('active', isNowOpen);
     }
-  };
-
-  // Quick 1-Tap Semester Filter Chips
-  window.setSemesterFilterChip = function (sem, el) {
-    document.querySelectorAll('#rec-sem-chips-bar .rec-chip-btn').forEach(btn => btn.classList.remove('active'));
-    if (el) el.classList.add('active');
-
-    const semSelect = document.getElementById('filter-semester');
-    if (semSelect) {
-      semSelect.value = sem;
-    }
-    state.filters.semester = sem;
-    updateActiveFilterBadges();
-    loadStudentRecords();
-  };
-
-  // Clear Search Input
-  window.clearSearchInput = function () {
-    const input = document.getElementById('rec-search-input');
-    const clearBtn = document.getElementById('rec-search-clear-btn');
-    if (input) input.value = '';
-    if (clearBtn) clearBtn.style.display = 'none';
-    state.filters.search = '';
-    updateActiveFilterBadges();
-    loadStudentRecords();
-  };
-
-  function updateActiveFilterBadges() {
-    let count = 0;
-    if (state.filters.semester) count++;
-    if (state.filters.year) count++;
-    if (state.filters.batch) count++;
-    if (state.filters.status && state.filters.status !== 'active') count++;
-    if (state.filters.search && state.filters.search.trim()) count++;
-
-    const badge = document.getElementById('rec-active-filters-badge');
-    const btn = document.getElementById('btn-toggle-filters');
-    if (badge) {
-      badge.textContent = count;
-      badge.style.display = count > 0 ? 'inline-flex' : 'none';
-    }
-    if (btn) {
-      btn.classList.toggle('has-active-filters', count > 0);
-    }
-
-    const clearBtn = document.getElementById('rec-search-clear-btn');
-    if (clearBtn) {
-      clearBtn.style.display = (state.filters.search && state.filters.search.trim()) ? 'inline-flex' : 'none';
-    }
-
-    // Sync semester chips bar
-    const currentSem = state.filters.semester || '';
-    document.querySelectorAll('#rec-sem-chips-bar .rec-chip-btn').forEach(btn => {
-      btn.classList.toggle('active', btn.getAttribute('data-sem') === currentSem);
-    });
-  }
-
-  // 5. Filter Handlers
-  window.onFilterChange = function () {
-    const session = document.getElementById('filter-session')?.value || '';
-    const sem = document.getElementById('filter-semester')?.value || '';
-    const batch = document.getElementById('filter-batch')?.value || '';
-    const status = document.getElementById('filter-status')?.value || 'active';
-
-    state.filters.session_id = session;
-    state.filters.semester = sem;
-    state.filters.batch = batch;
-    state.filters.status = status;
-
-    updateActiveFilterBadges();
-    loadStudentRecords();
-  };
-
-  window.onYearFilterChange = function () {
-    const yr = document.getElementById('filter-year')?.value || '';
-    state.filters.year = yr;
-
-    // Dynamically adjust semester dropdown based on selected year
-    const semSelect = document.getElementById('filter-semester');
-    if (semSelect) {
-      if (yr === '1') {
-        semSelect.innerHTML = '<option value="">All Semesters (Year 1)</option><option value="1">Sem 1</option><option value="2">Sem 2</option>';
-      } else if (yr === '2') {
-        semSelect.innerHTML = '<option value="">All Semesters (Year 2)</option><option value="3">Sem 3</option><option value="4">Sem 4</option>';
-      } else if (yr === '3') {
-        semSelect.innerHTML = '<option value="">All Semesters (Year 3)</option><option value="5">Sem 5</option><option value="6">Sem 6</option>';
-      } else {
-        semSelect.innerHTML = `
-          <option value="">All Semesters</option>
-          <option value="1">Sem 1</option><option value="2">Sem 2</option>
-          <option value="3">Sem 3</option><option value="4">Sem 4</option>
-          <option value="5">Sem 5</option><option value="6">Sem 6</option>
-        `;
-      }
-      semSelect.value = '';
-      state.filters.semester = '';
-    }
-
-    updateActiveFilterBadges();
-    loadStudentRecords();
-  };
-
-  window.onSearchInput = function (val) {
-    const clearBtn = document.getElementById('rec-search-clear-btn');
-    if (clearBtn) {
-      clearBtn.style.display = (val && val.trim()) ? 'inline-flex' : 'none';
-    }
-    clearTimeout(state.searchDebounce);
-    state.searchDebounce = setTimeout(() => {
-      state.filters.search = (val || '').trim();
-      updateActiveFilterBadges();
-      loadStudentRecords();
-    }, 280);
-  };
-
-  window.resetFilters = function () {
-    const sessionSelect = document.getElementById('filter-session');
-    const yearSelect = document.getElementById('filter-year');
-    const semSelect = document.getElementById('filter-semester');
-    const batchSelect = document.getElementById('filter-batch');
-    const statusSelect = document.getElementById('filter-status');
-    const searchInput = document.getElementById('rec-search-input');
-
-    if (sessionSelect) {
-      const current = state.filterOptions.sessions?.find(s => s.is_current);
-      sessionSelect.value = current ? current.id : '';
-    }
-    if (yearSelect) yearSelect.value = '';
-    if (semSelect) semSelect.value = '';
-    if (batchSelect) batchSelect.value = '';
-    if (statusSelect) statusSelect.value = 'active';
-    if (searchInput) searchInput.value = '';
-
-    state.filters = {
-      session_id: sessionSelect?.value || '',
-      year: '',
-      semester: '',
-      batch: '',
-      status: 'active',
-      search: ''
-    };
-
-    updateActiveFilterBadges();
-    loadStudentRecords();
   };
 
   // 5. Single Student Dossier Modal
@@ -2795,16 +2401,17 @@
     if (!modal) return;
     modal.style.display = 'flex';
 
-    // Pre-fill active filters
+    // Pre-fill active unified filters
+    const active = typeof B().getActiveFilters === 'function' ? B().getActiveFilters() : state.filters;
     const sessSelect = document.getElementById('export-cohort-session');
     const yrSelect = document.getElementById('export-cohort-year');
     const semSelect = document.getElementById('export-cohort-semester');
     const batchSelect = document.getElementById('export-cohort-batch');
 
-    if (sessSelect) sessSelect.value = state.filters.session_id || '';
-    if (yrSelect) yrSelect.value = state.filters.year || '';
-    if (semSelect) semSelect.value = state.filters.semester || '';
-    if (batchSelect) batchSelect.value = state.filters.batch || '';
+    if (sessSelect) sessSelect.value = active.session_id || '';
+    if (yrSelect) yrSelect.value = active.year || '';
+    if (semSelect) semSelect.value = active.semester || '';
+    if (batchSelect) batchSelect.value = active.batch || '';
   };
 
   window.closeCohortExportModal = function () {
@@ -3023,22 +2630,29 @@
     printWin.document.close();
   }
 
-  // 8. Bootstrap & Init
-  async function init() {
-    if (typeof requireFacultyAuth === 'function') {
-      const user = requireFacultyAuth(['TEACHER', 'HOD', 'SYSTEM_ADMIN', 'FACULTY', 'COMMON_FACULTY_MANAGER']);
-      if (!user) return;
-    } else if (typeof guardRoute === 'function') {
-      const user = guardRoute({ roles: ['TEACHER', 'HOD', 'SYSTEM_ADMIN', 'FACULTY', 'COMMON_FACULTY_MANAGER'] });
-      if (!user) return;
+  let _filtersLoaded = false;
+
+  async function ensureFiltersLoaded() {
+    if (!_filtersLoaded) {
+      _filtersLoaded = true;
+      await loadFilterOptions();
     }
-    await loadFilterOptions();
-    await loadStudentRecords();
+    return state.filters.session_id || '';
   }
 
-  if (document.readyState === 'loading') {
-    document.addEventListener('DOMContentLoaded', init);
-  } else {
-    init();
+  async function reloadIfLoaded() {
+    if (typeof window.onUnifiedAcademicFilterChange === 'function') {
+      await window.onUnifiedAcademicFilterChange();
+    }
   }
+
+  window.quickExportBioData = (studentId) => window.quickExportStudentProfile(studentId, 'pdf');
+
+  window.vidyaRecordsStudio = {
+    ensureFiltersLoaded,
+    loadRecordsQuery,
+    reloadIfLoaded,
+    loadFilterOptions,
+    openStudentDossier: (id) => window.openStudentDossier && window.openStudentDossier(id)
+  };
 })();

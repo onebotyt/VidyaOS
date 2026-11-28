@@ -6,8 +6,11 @@
     "start": "node server.js",
     "dev": "node --watch server.js",
     "prepare:mobile": "node scripts/prepare-mobile.js",
+    "prepare:desktop": "node scripts/prepare-mobile.js",
     "cap:sync": "node scripts/prepare-mobile.js && npx cap sync android",
-    "cap:open": "npx cap open android"
+    "cap:open": "npx cap open android",
+    "tauri:dev": "npx @tauri-apps/cli@1 dev",
+    "tauri:build": "npx @tauri-apps/cli@1 build"
   },
   "keywords": [
     "vidyaos",
