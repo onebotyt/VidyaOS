@@ -23,7 +23,7 @@
 
 ### 📱 Mobile & 💻 Desktop Apps (Tauri + PWA + Capacitor)
 
-- **Windows & Linux Desktop App (Tauri)**: Built from `src-tauri/` via `.github/workflows/build-desktop.yml` into `.exe` / `.msi` (Windows) and `.AppImage` / `.deb` (Linux). Download directly from [GitHub Releases](https://github.com/onebotyt/VidyaOS/releases) or run locally with Rust installed:
+- **Windows & Linux Desktop App (Tauri)**: Built from `src-tauri/` via `.github/workflows/build-desktop.yml` into `.exe` / `.msi` (Windows) and `.AppImage` / `.deb` (Linux). 1-click direct downloads: **[VidyaOS-Setup.exe (Windows)](https://github.com/onebotyt/VidyaOS/releases/download/desktop-latest/VidyaOS-Setup.exe)** | **[VidyaOS.AppImage (Linux)](https://github.com/onebotyt/VidyaOS/releases/download/desktop-latest/VidyaOS.AppImage)**, or run locally with Rust installed:
   ```bash
   npm run prepare:desktop
   npm run tauri:dev    # Run desktop window against localhost:3000

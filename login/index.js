@@ -1182,48 +1182,37 @@ function detectDesktopOs() {
   return 'windows';
 }
 
-function getDefaultDesktopLabel(os) {
-  if (os === 'macos') return 'Install Mac Web App (PWA)';
-  if (os === 'linux') return 'Download for Linux (.AppImage)';
-  return 'Download for Windows (.exe)';
-}
-
-let desktopAssetPromise = null;
-async function resolveDesktopReleaseAsset(os) {
-  if (os === 'macos') return null;
-  if (window.__vidyaDesktopAssetCache && window.__vidyaDesktopAssetCache[os]) {
-    return window.__vidyaDesktopAssetCache[os];
+const DESKTOP_DIRECT_URLS = {
+  windows: {
+    url: 'https://github.com/onebotyt/VidyaOS/releases/download/desktop-latest/VidyaOS-Setup.exe',
+    filename: 'VidyaOS-Setup.exe',
+    label: 'Download for Windows (.exe)'
+  },
+  linux: {
+    url: 'https://github.com/onebotyt/VidyaOS/releases/download/desktop-latest/VidyaOS.AppImage',
+    filename: 'VidyaOS.AppImage',
+    label: 'Download for Linux (.AppImage)'
+  },
+  macos: {
+    url: '#',
+    filename: '',
+    label: 'Install Mac Web App (PWA)'
   }
-  const extsByOs = {
-    windows: ['-setup.exe', '.exe', '.msi'],
-    linux: ['.AppImage', '.deb']
-  };
-  const exts = extsByOs[os] || extsByOs.windows;
+};
 
-  const res = await fetch('https://api.github.com/repos/onebotyt/VidyaOS/releases?per_page=15', {
-    headers: { 'Accept': 'application/vnd.github.v3+json' }
-  });
-  if (!res.ok) return null;
-  const releases = await res.json();
-  if (!Array.isArray(releases)) return null;
-
-  for (const rel of releases) {
-    const assets = Array.isArray(rel.assets) ? rel.assets : [];
-    for (const ext of exts) {
-      const match = assets.find(a =>
-        a && typeof a.name === 'string' &&
-        a.name.endsWith(ext) &&
-        !a.name.endsWith('.sig') &&
-        a.browser_download_url
-      );
-      if (match) {
-        window.__vidyaDesktopAssetCache = window.__vidyaDesktopAssetCache || {};
-        window.__vidyaDesktopAssetCache[os] = match;
-        return match;
-      }
+function configureDesktopDownloadButton(os) {
+  const cfg = DESKTOP_DIRECT_URLS[os] || DESKTOP_DIRECT_URLS.windows;
+  const btn = document.getElementById('btn-download-desktop');
+  const label = document.getElementById('desktop-download-label');
+  if (label) label.textContent = cfg.label;
+  if (btn && btn.tagName === 'A') {
+    btn.setAttribute('href', cfg.url);
+    if (cfg.filename) {
+      btn.setAttribute('download', cfg.filename);
+    } else {
+      btn.removeAttribute('download');
     }
   }
-  return null;
 }
 
 async function installPwaApp() {
@@ -1245,45 +1234,15 @@ async function installPwaApp() {
   }
 }
 
-async function downloadDesktopApp() {
+function handleDesktopDownloadClick(event) {
   const os = detectDesktopOs();
   if (os === 'macos') {
-    await installPwaApp();
-    return;
+    if (event) event.preventDefault();
+    installPwaApp();
+    return false;
   }
-
-  const btn = document.getElementById('btn-download-desktop');
-  const label = document.getElementById('desktop-download-label');
-  const defaultText = getDefaultDesktopLabel(os);
-
-  if (btn) btn.disabled = true;
-  if (label) label.textContent = 'Preparing direct download...';
-
-  try {
-    const asset = await (desktopAssetPromise || resolveDesktopReleaseAsset(os));
-    if (asset && asset.browser_download_url) {
-      if (label) label.textContent = `Downloading ${asset.name}...`;
-      const a = document.createElement('a');
-      a.href = asset.browser_download_url;
-      a.setAttribute('download', asset.name || '');
-      a.style.display = 'none';
-      document.body.appendChild(a);
-      a.click();
-      a.remove();
-      setTimeout(() => {
-        if (label) label.textContent = defaultText;
-        if (btn) btn.disabled = false;
-      }, 1800);
-      return;
-    }
-  } catch (_) {}
-
-  if (label) label.textContent = 'Opening GitHub Releases...';
-  window.open('https://github.com/onebotyt/VidyaOS/releases', '_blank', 'noopener,noreferrer');
-  setTimeout(() => {
-    if (label) label.textContent = defaultText;
-    if (btn) btn.disabled = false;
-  }, 1500);
+  // Native <a href=".../VidyaOS-Setup.exe" download> triggers instant 1-click download
+  return true;
 }
 
 function openDownloadAppModal(defaultPlatform) {
@@ -1292,13 +1251,11 @@ function openDownloadAppModal(defaultPlatform) {
     modal.style.display = 'flex';
     document.body.classList.add('modal-open');
     const os = detectDesktopOs();
-    const label = document.getElementById('desktop-download-label');
-    if (label) label.textContent = getDefaultDesktopLabel(os);
+    configureDesktopDownloadButton(os);
     const macSteps = document.getElementById('mac-pwa-steps');
     if (macSteps) macSteps.style.display = os === 'macos' ? 'flex' : 'none';
     const pwaBtn = document.getElementById('btn-install-pwa');
     if (pwaBtn) pwaBtn.style.display = (os !== 'macos' && deferredPwaPrompt) ? 'flex' : 'none';
-    desktopAssetPromise = resolveDesktopReleaseAsset(os).catch(() => null);
     const platformToSelect = defaultPlatform || (window.innerWidth <= 768 ? 'android' : 'pc');
     switchDownloadTab(platformToSelect);
   }
@@ -1371,7 +1328,7 @@ document.addEventListener('keydown', (e) => {
 window.openDownloadAppModal = openDownloadAppModal;
 window.closeDownloadAppModal = closeDownloadAppModal;
 window.switchDownloadTab = switchDownloadTab;
-window.downloadDesktopApp = downloadDesktopApp;
+window.handleDesktopDownloadClick = handleDesktopDownloadClick;
 window.installPwaApp = installPwaApp;
 window.copyCurrentWebUrl = copyCurrentWebUrl;
 
