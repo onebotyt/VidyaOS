@@ -691,21 +691,52 @@ async function handleStudentGoogleLink() {
     }
   }
 
-  // 2. Web browser flow (OAuth URL)
+  // 2. Web browser flow (OAuth URL in popup, fallback to redirect)
   try {
     const origin = (window.location.origin && !window.location.origin.startsWith('file:') && !window.location.origin.startsWith('capacitor:'))
       ? window.location.origin
       : 'https://vidyaos-pink.vercel.app';
 
-    const res = await fetchApi('/auth/google/url?mode=LINK&user_id=' + (user?.id || '') + '&origin=' + encodeURIComponent(origin)).catch(() => null);
+    const userId = user?.id || '';
+    const res = await fetchApi('/auth/google/url?mode=LINK&user_id=' + encodeURIComponent(userId) + '&origin=' + encodeURIComponent(origin)).catch(() => null);
     if (res && res.success && res.data?.url) {
-      window.location.href = res.data.url;
+      const popup = window.open(res.data.url, 'vidyaos_google_link', 'width=520,height=640,menubar=no,toolbar=no,status=no');
+      if (!popup || popup.closed || typeof popup.closed === 'undefined') {
+        window.location.href = res.data.url;
+      }
       return;
     }
-  } catch (_) {}
+    throw new Error(res?.message || 'Google OAuth is not configured on the server.');
+  } catch (err) {
+    if (typeof showToast === 'function') {
+      showToast(err.message || 'Unable to open Google sign-in window.', 'error');
+    } else {
+      alert(err.message || 'Unable to open Google sign-in window.');
+    }
+    return;
+  }
+}
 
-  // 3. Fallback account picker modal
-  openStudentGoogleModal();
+window.addEventListener('message', (event) => {
+  if (event.data?.type === 'GOOGLE_AUTH_SUCCESS') {
+    if (typeof showToast === 'function') {
+      showToast('Google account linked! You can now use 1-click Google login.', 'success');
+    }
+    if (typeof loadStudentProfile === 'function') loadStudentProfile();
+  } else if (event.data?.type === 'GOOGLE_AUTH_ERROR') {
+    if (typeof showToast === 'function') {
+      showToast(event.data.message || 'Google account linking failed', 'error');
+    }
+  }
+});
+
+if (typeof window !== 'undefined' && new URLSearchParams(window.location.search).get('google_linked') === '1') {
+  document.addEventListener('DOMContentLoaded', () => {
+    if (typeof showToast === 'function') {
+      showToast('Google account linked! You can now use 1-click Google login.', 'success');
+    }
+    try { window.history.replaceState(null, '', window.location.pathname); } catch (_) { }
+  });
 }
 
 function openStudentGoogleModal() {

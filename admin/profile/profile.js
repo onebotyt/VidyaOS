@@ -163,16 +163,12 @@ if (typeof guardRoute === 'function') {
   }
 
   /**
-   * 3. Google One-Click Login & Linking Engine
+   * 3. Google One-Click Login & Linking Engine (Real OAuth 2.0)
    */
-  function isGoogleLinked() {
-    const stored = localStorage.getItem('vidya_admin_google_linked');
-    // Default to true if not explicitly set (to match institutional admin spec)
-    if (stored === null) return true;
-    return stored === 'true';
-  }
+  let adminGoogleLinked = false;
 
   function renderGoogleStatus(linked, email) {
+    adminGoogleLinked = Boolean(linked);
     const pill = document.getElementById('google-status-pill');
     const text = document.getElementById('google-status-text');
     const btnText = document.getElementById('google-link-btn-text');
@@ -188,13 +184,12 @@ if (typeof guardRoute === 'function') {
         text.textContent = `Linked: ${displayEmail}`;
       }
       if (btnText) {
-        btnText.textContent = 'Disconnect Google Account';
+        btnText.textContent = 'Re-link Google Account';
       }
       if (btnIcon) {
         btnIcon.innerHTML = `
           <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-            <line x1="18" y1="6" x2="6" y2="18"></line>
-            <line x1="6" y1="6" x2="18" y2="18"></line>
+            <path d="M20 6L9 17l-5-5"></path>
           </svg>`;
       }
     } else {
@@ -205,7 +200,7 @@ if (typeof guardRoute === 'function') {
         text.textContent = 'Not Connected';
       }
       if (btnText) {
-        btnText.textContent = 'Link Google Account';
+        btnText.textContent = 'Connect Google Account';
       }
       if (btnIcon) {
         btnIcon.innerHTML = `
@@ -217,24 +212,42 @@ if (typeof guardRoute === 'function') {
     }
   }
 
-  window.handleGoogleLinkingToggle = function () {
-    const currentlyLinked = isGoogleLinked();
-    const nextState = !currentlyLinked;
+  window.handleGoogleLinkingToggle = async function () {
+    const storedUser = (typeof getCurrentUser === 'function') ? getCurrentUser() : null;
+    const userId = currentAdminUser?.id || storedUser?.id || '';
+    const origin = (window.location.origin && !window.location.origin.startsWith('file:') && !window.location.origin.startsWith('capacitor:'))
+      ? window.location.origin
+      : 'https://vidyaos-pink.vercel.app';
 
     try {
-      localStorage.setItem('vidya_admin_google_linked', nextState ? 'true' : 'false');
-    } catch (_) { }
-
-    renderGoogleStatus(nextState);
-
-    if (typeof showToast === 'function') {
-      if (nextState) {
-        showToast('Google account linked successfully for 1-click login!', 'success');
-      } else {
-        showToast('Google account disconnected.', 'info');
+      const res = await fetchApi(`/auth/google/url?mode=LINK&user_id=${encodeURIComponent(userId)}&origin=${encodeURIComponent(origin)}`);
+      if (res && res.success && res.data?.url) {
+        const popup = window.open(res.data.url, 'vidyaos_google_link', 'width=520,height=640,menubar=no,toolbar=no,status=no');
+        if (!popup || popup.closed || typeof popup.closed === 'undefined') {
+          window.location.href = res.data.url;
+        }
+        return;
+      }
+      throw new Error(res?.message || 'Google OAuth is not configured on the server.');
+    } catch (err) {
+      if (typeof showToast === 'function') {
+        showToast(err.message || 'Unable to open Google sign-in window.', 'error');
       }
     }
   };
+
+  window.addEventListener('message', (event) => {
+    if (event.data?.type === 'GOOGLE_AUTH_SUCCESS') {
+      if (typeof showToast === 'function') {
+        showToast('Google account linked successfully for 1-click login!', 'success');
+      }
+      loadAdminProfile();
+    } else if (event.data?.type === 'GOOGLE_AUTH_ERROR') {
+      if (typeof showToast === 'function') {
+        showToast(event.data.message || 'Google account linking failed', 'error');
+      }
+    }
+  });
 
   /**
    * 4. Load Administrator Profile Data
@@ -267,7 +280,24 @@ if (typeof guardRoute === 'function') {
     }
 
     currentAdminUser = user;
+
+    let isLinked = Boolean(user.google_linked || user.google_sub);
+    try {
+      const statusRes = await fetchApi('/auth/google/status');
+      if (statusRes && statusRes.success) {
+        isLinked = Boolean(statusRes.linked || statusRes.data?.linked);
+      }
+    } catch (_) { }
+
+    user.google_linked = isLinked;
     renderAdminProfile(user);
+
+    if (new URLSearchParams(window.location.search).get('google_linked') === '1') {
+      if (typeof showToast === 'function') {
+        showToast('Google account linked successfully for 1-click login!', 'success');
+      }
+      try { window.history.replaceState(null, '', window.location.pathname); } catch (_) { }
+    }
   }
 
   function renderAdminProfile(user) {
@@ -297,8 +327,8 @@ if (typeof guardRoute === 'function') {
     } catch (_) { }
     applyAvatarDisplay(savedPhoto, initial);
 
-    // Render Google Linking Status
-    renderGoogleStatus(isGoogleLinked(), email);
+    // Render Real Google Linking Status
+    renderGoogleStatus(Boolean(user.google_linked), email);
   }
 
   /**

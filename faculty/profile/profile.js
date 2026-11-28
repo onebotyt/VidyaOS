@@ -101,8 +101,11 @@
     if (inpPhone) inpPhone.value = u.phone || '';
   }
 
+  let linkedFacultyUserId = null;
+
   function renderFullProfile(p) {
     if (!p) return;
+    if (p.id) linkedFacultyUserId = p.id;
     applyBasicProfile(p);
 
     // Stats
@@ -333,17 +336,34 @@
     }
   }
 
-  // 5. Google SSO Linking
+  // 5. Google SSO Linking (Real OAuth 2.0)
   async function handleGoogleLinkAction() {
     const user = (typeof getCurrentUser === 'function') ? getCurrentUser() : null;
+    const userId = linkedFacultyUserId || user?.id || '';
+    const origin = (window.location.origin && !window.location.origin.startsWith('file:') && !window.location.origin.startsWith('capacitor:'))
+      ? window.location.origin
+      : 'https://vidyaos-pink.vercel.app';
+
     try {
-      const res = await fetchApi('/auth/google/url?mode=LINK&user_id=' + (user?.id || ''));
-      if (res && res.configured && res.data?.url) {
-        window.location.href = res.data.url;
+      const res = await fetchApi(`/auth/google/url?mode=LINK&user_id=${encodeURIComponent(userId)}&origin=${encodeURIComponent(origin)}`);
+      if (res && res.success && res.data?.url) {
+        const popup = window.open(res.data.url, 'vidyaos_google_link', 'width=520,height=640,menubar=no,toolbar=no,status=no');
+        if (!popup || popup.closed || typeof popup.closed === 'undefined') {
+          window.location.href = res.data.url;
+        }
         return;
       }
-    } catch (_) {}
-    openProfileGoogleCard();
+      throw new Error(res?.message || 'Google OAuth is not configured on the server.');
+    } catch (err) {
+      notify(err.message || 'Unable to open Google sign-in window.', 'error');
+    }
+  }
+
+  if (typeof window !== 'undefined' && new URLSearchParams(window.location.search).get('google_linked') === '1') {
+    document.addEventListener('DOMContentLoaded', () => {
+      notify('Google account linked successfully!', 'success');
+      try { window.history.replaceState(null, '', window.location.pathname); } catch (_) { }
+    });
   }
 
   function openProfileGoogleCard() {
