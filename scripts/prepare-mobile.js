@@ -145,6 +145,19 @@ try {
   if (vData.version) appVersion = vData.version;
 } catch (_) {}
 
+// Keep Tauri desktop version synced with app-version.json
+const tauriConfPath = path.join(ROOT_DIR, 'src-tauri', 'tauri.conf.json');
+if (fs.existsSync(tauriConfPath)) {
+  try {
+    const tauriConf = JSON.parse(fs.readFileSync(tauriConfPath, 'utf8'));
+    if (tauriConf.package && tauriConf.package.version !== appVersion) {
+      tauriConf.package.version = appVersion;
+      fs.writeFileSync(tauriConfPath, JSON.stringify(tauriConf, null, 2) + '\n', 'utf8');
+      console.log(`[Mobile Build] Synced src-tauri/tauri.conf.json version -> ${appVersion}`);
+    }
+  } catch (_) {}
+}
+
 const bridgePath = path.join(WWW_DIR, 'mobile-bridge.js');
 if (fs.existsSync(bridgePath)) {
   let bridgeContent = fs.readFileSync(bridgePath, 'utf8');

@@ -4,11 +4,12 @@
     "beforeBuildCommand": "node scripts/prepare-mobile.js",
     "beforeDevCommand": "node server.js",
     "devPath": "http://localhost:3000",
-    "distDir": "../www"
+    "distDir": "../www",
+    "withGlobalTauri": true
   },
   "package": {
     "productName": "VidyaOS",
-    "version": "1.0.162"
+    "version": "1.0.169"
   },
   "tauri": {
     "allowlist": {
@@ -20,7 +21,10 @@
       "http": {
         "all": true,
         "request": true,
-        "scope": ["https://*/*", "http://*/*"]
+        "scope": [
+          "https://*/*",
+          "http://*/*"
+        ]
       }
     },
     "bundle": {

@@ -186,48 +186,84 @@
     });
   }
 
-  // 4. In-App Auto-Update Checker (GitHub Releases API + Fallback)
-  // Strictly for Native Android / Mobile App (Capacitor shell) — NEVER show on website/browser
+  // 4. In-App Auto-Update Checker (Capacitor Android + Tauri Desktop)
+  // Strictly for Native Mobile & Desktop Apps — NEVER show on standard web browsers
+  const DESKTOP_EXE_URL = `https://github.com/${GITHUB_REPO}/releases/download/desktop-latest/VidyaOS-Setup.exe`;
+  const DESKTOP_APPIMAGE_URL = `https://github.com/${GITHUB_REPO}/releases/download/desktop-latest/VidyaOS.AppImage`;
+
+  function getDesktopPlatformTarget() {
+    const ua = (navigator.userAgent || '').toLowerCase();
+    const plat = (navigator.platform || '').toLowerCase();
+    if (plat.includes('linux') || (ua.includes('linux') && !ua.includes('android'))) {
+      return { ext: '.AppImage', fallbackUrl: DESKTOP_APPIMAGE_URL };
+    }
+    return { ext: '.exe', fallbackUrl: DESKTOP_EXE_URL };
+  }
+
   async function checkForAppUpdates(force = false) {
-    if (!isCapacitor && !force) {
-      return; // Do not display native APK update banners in standard web browser
+    if (!isNativeShell && !force) {
+      return; // Do not display native update banners in standard web browser
     }
     try {
-      const currentVersion = (window.NativeAppUpdater && typeof window.NativeAppUpdater.getAppVersionName === 'function')
+      const currentVersion = (!isTauriDesktop && window.NativeAppUpdater && typeof window.NativeAppUpdater.getAppVersionName === 'function')
         ? window.NativeAppUpdater.getAppVersionName()
-        : (window.VIDYAOS_APP_VERSION || '1.0.119');
+        : (window.VIDYAOS_APP_VERSION || '1.0.169');
 
       let remoteVersion = null;
-      let downloadUrl = LATEST_APK_URL;
+      let downloadUrl = isTauriDesktop ? getDesktopPlatformTarget().fallbackUrl : LATEST_APK_URL;
       let releaseNotes = '';
 
-      // 1. Primary: Direct GitHub Releases API (Instant, no Fastly CDN cache delay)
-      try {
-        const ghRes = await fetch(`https://api.github.com/repos/${GITHUB_REPO}/releases/latest`, {
-          headers: { 'Accept': 'application/vnd.github.v3+json' },
-        });
-        if (ghRes.ok) {
-          const ghData = await ghRes.json();
-          remoteVersion = (ghData.tag_name || '').replace(/^v/, '').trim();
-          releaseNotes = ghData.body || '';
-          if (Array.isArray(ghData.assets)) {
-            const asset = ghData.assets.find(a => a.name === 'VidyaOS.apk');
-            if (asset && asset.browser_download_url) downloadUrl = asset.browser_download_url;
-          }
-        }
-      } catch (_) {}
-
-      // 2. Fallback: Raw GitHub main app-version.json
-      if (!remoteVersion) {
+      if (isTauriDesktop) {
+        // Desktop Tauri checks latest desktop-v* GitHub Release
+        const target = getDesktopPlatformTarget();
         try {
-          const res = await fetch(GITHUB_VERSION_URL + '?t=' + Date.now(), { cache: 'no-store' });
-          if (res.ok) {
-            const data = await res.json();
-            remoteVersion = data.version;
-            if (data.apkUrl) downloadUrl = data.apkUrl;
-            if (data.releaseNotes) releaseNotes = data.releaseNotes;
+          const ghRes = await fetch(`https://api.github.com/repos/${GITHUB_REPO}/releases?per_page=15`, {
+            headers: { 'Accept': 'application/vnd.github.v3+json' },
+          });
+          if (ghRes.ok) {
+            const releases = await ghRes.json();
+            const desktopRel = Array.isArray(releases)
+              ? releases.find(r => r && typeof r.tag_name === 'string' && r.tag_name.startsWith('desktop-v'))
+              : null;
+            if (desktopRel) {
+              remoteVersion = desktopRel.tag_name.replace(/^desktop-v/, '').trim();
+              releaseNotes = desktopRel.body || 'A new VidyaOS Desktop update is available.';
+              if (Array.isArray(desktopRel.assets)) {
+                const asset = desktopRel.assets.find(a => a && typeof a.name === 'string' && a.name.endsWith(target.ext) && !a.name.endsWith('.sig'));
+                if (asset && asset.browser_download_url) downloadUrl = asset.browser_download_url;
+              }
+            }
           }
         } catch (_) {}
+      } else {
+        // 1. Primary: Direct GitHub Releases API (Instant, no Fastly CDN cache delay)
+        try {
+          const ghRes = await fetch(`https://api.github.com/repos/${GITHUB_REPO}/releases/latest`, {
+            headers: { 'Accept': 'application/vnd.github.v3+json' },
+          });
+          if (ghRes.ok) {
+            const ghData = await ghRes.json();
+            remoteVersion = (ghData.tag_name || '').replace(/^v/, '').trim();
+            releaseNotes = ghData.body || '';
+            if (Array.isArray(ghData.assets)) {
+              const asset = ghData.assets.find(a => a.name === 'VidyaOS.apk');
+              if (asset && asset.browser_download_url) downloadUrl = asset.browser_download_url;
+            }
+          }
+        } catch (_) {}
+
+        // 2. Fallback: Raw GitHub main app-version.json
+        if (!remoteVersion) {
+          try {
+            const res = await fetch(GITHUB_VERSION_URL + '?t=' + Date.now(), { cache: 'no-store' });
+            if (res.ok) {
+              const data = await res.json();
+              remoteVersion = data.version;
+              if (data.apkUrl) downloadUrl = data.apkUrl;
+              if (data.releaseNotes) releaseNotes = data.releaseNotes;
+            }
+          } catch (_) {}
+        }
       }
 
       if (!remoteVersion) return;
@@ -260,8 +296,8 @@
     }
   }
 
-  function showUpdateNotification(version, apkUrl, releaseNotes) {
-    if (!isCapacitor) return; // Do not display native APK update banner on website
+  function showUpdateNotification(version, downloadUrl, releaseNotes) {
+    if (!isNativeShell) return; // Do not display native update banner on website
     if (document.getElementById('vidyaos-update-banner')) return;
 
     const banner = document.createElement('div');
@@ -355,23 +391,33 @@
 
       updateBtn.addEventListener('click', (e) => {
         e.preventDefault();
+        if (isTauriDesktop) {
+          updateBtn.textContent = 'Downloading installer...';
+          if (window.__TAURI__?.shell?.open) {
+            window.__TAURI__.shell.open(downloadUrl).catch(() => window.open(downloadUrl, '_blank'));
+          } else {
+            window.open(downloadUrl, '_blank');
+          }
+          setTimeout(() => { updateBtn.textContent = 'Update Now'; }, 2500);
+          return;
+        }
         if (window.NativeAppUpdater && typeof window.NativeAppUpdater.downloadAndInstall === 'function') {
           updateBtn.textContent = 'Starting download...';
           updateBtn.disabled = true;
           updateBtn.style.opacity = '0.8';
           try {
-            window.NativeAppUpdater.downloadAndInstall(apkUrl);
+            window.NativeAppUpdater.downloadAndInstall(downloadUrl);
           } catch (_) {
-            window.open(apkUrl, '_blank');
+            window.open(downloadUrl, '_blank');
           }
         } else {
-          window.open(apkUrl, '_blank');
+          window.open(downloadUrl, '_blank');
         }
       });
     }
 
     document.getElementById('btn-dismiss-apk')?.addEventListener('click', () => {
-      localStorage.setItem('vidyaos_dismissed_update', version);
+      sessionStorage.setItem('vidyaos_dismissed_update', version);
       banner.remove();
     });
   }
@@ -381,16 +427,19 @@
     window.VidyaOSMobileBridge = {
       checkForAppUpdates,
       showUpdateNotification,
-      getCurrentVersion: () => window.VIDYAOS_APP_VERSION || '1.0.103',
+      getCurrentVersion: () => window.VIDYAOS_APP_VERSION || '1.0.169',
+      isDesktop: () => isTauriDesktop,
       GITHUB_VERSION_URL,
-      LATEST_APK_URL
+      LATEST_APK_URL,
+      DESKTOP_EXE_URL,
+      DESKTOP_APPIMAGE_URL
     };
 
-    if (isCapacitor) {
+    if (isNativeShell) {
       if (document.readyState === 'loading') {
-        document.addEventListener('DOMContentLoaded', () => setTimeout(checkForAppUpdates, 2000));
+        document.addEventListener('DOMContentLoaded', () => setTimeout(checkForAppUpdates, 2500));
       } else {
-        setTimeout(checkForAppUpdates, 2000);
+        setTimeout(checkForAppUpdates, 2500);
       }
     }
   }
