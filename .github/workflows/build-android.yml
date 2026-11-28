@@ -72,7 +72,7 @@ jobs:
             keytool -genkeypair -v -keystore "$KEYSTORE_FILE" \
               -alias vidyaos -keyalg RSA -keysize 2048 -validity 10000 \
               -storepass "vidyaos@2026" -keypass "vidyaos@2026" \
-              -dname "CN=VidyaOS, OU=Engineering, O=VidyaOS, L=Nainital, ST=Uttarakhand, C=IN"
+              -dname "CN=Girdhar Dhami, OU=Engineering, O=Girdhar Dhami, L=Nainital, ST=Uttarakhand, C=IN"
           fi
 
       - name: Build Android Stable APK (Gradle)

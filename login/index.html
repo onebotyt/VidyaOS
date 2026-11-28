@@ -9,6 +9,7 @@
   <meta name="apple-mobile-web-app-status-bar-style" content="default">
   <meta name="apple-mobile-web-app-title" content="VidyaOS">
   <link rel="manifest" href="/manifest.webmanifest">
+  <link rel="icon" type="image/png" href="/images/app-icon-192.png">
   <link rel="apple-touch-icon" href="/images/app-icon-192.png">
   <title>VidyaOS | UGIP Nainital — Institutional Sign In</title>
   <meta name="description"
@@ -101,16 +102,7 @@
     <section id="desktopLoginPanel" class="w-full lg:w-[30%] lg:min-w-[340px] flex flex-col justify-between bg-white px-4 sm:px-6 py-3.5 lg:py-4 relative z-10 border-b lg:border-b-0 lg:border-l border-slate-200/80 overflow-y-auto">
       <header class="flex items-center justify-between gap-2 shrink-0">
         <div class="flex items-center gap-2">
-          <div class="w-8 h-8 rounded-lg bg-blue-700 text-white flex items-center justify-center shadow-sm shrink-0">
-            <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true">
-              <path stroke-linecap="round" stroke-linejoin="round" d="M12 14l9-5-9-5-9 5 9 5z" />
-              <path stroke-linecap="round" stroke-linejoin="round" d="M12 14l6.16-3.422A12.083 12.083 0 0120 17.5c-2.5 1.333-5.167 2-8 2s-5.5-.667-8-2a12.083 12.083 0 011.84-6.922L12 14z" />
-            </svg>
-          </div>
-          <div>
-            <div class="text-sm font-bold tracking-tight text-slate-900 leading-none">VidyaOS</div>
-            <div class="text-[10px] text-slate-500 mt-0.5">Institutional Campus OS</div>
-          </div>
+          <img src="/images/vidyaos-logo-long.png" alt="VidyaOS — Campus Operating System" class="h-8 w-auto object-contain" />
         </div>
         <span class="inline-flex items-center gap-1.5 text-[10px] font-medium text-slate-600 bg-slate-100 px-2 py-0.5 rounded-full">
           <span class="w-1.5 h-1.5 rounded-full bg-emerald-500"></span>
@@ -933,13 +925,7 @@
     <div class="modal-card download-modal-card" onclick="event.stopPropagation()">
       <div class="download-modal-header">
         <div class="download-modal-header-left">
-          <div class="download-modal-app-icon">
-            <svg viewBox="0 0 24 24" fill="none" stroke="#ffffff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-              <path d="M12 4 2 9l10 5 10-5-10-5Z" />
-              <path d="M6 11.5V16c0 1.5 3 3 6 3s6-1.5 6-3v-4.5" />
-              <path d="M22 9v6" />
-            </svg>
-          </div>
+          <img src="/images/app-icon-192.png" alt="VidyaOS" class="download-modal-app-icon" style="background:transparent;padding:0;object-fit:cover;">
           <div>
             <h3 class="download-modal-title" id="download-modal-title">Get Beta Testing Version</h3>
             <p class="download-modal-subtitle">Multi-OS Universal Release • Test on PC &amp; Mobile</p>

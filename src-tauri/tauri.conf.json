@@ -26,7 +26,8 @@
     "bundle": {
       "active": true,
       "category": "Education",
-      "copyright": "VidyaOS 2026",
+      "copyright": "Copyright © 2026 Girdhar Dhami",
+      "publisher": "Girdhar Dhami",
       "icon": [
         "icons/icon.ico",
         "icons/icon.png"

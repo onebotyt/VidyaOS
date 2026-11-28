@@ -20,7 +20,7 @@
     "capacitor",
     "android"
   ],
-  "author": "VidyaOS Core Team",
+  "author": "Girdhar Dhami",
   "license": "ISC",
   "devDependencies": {
     "@capacitor/android": "^8.1.2",

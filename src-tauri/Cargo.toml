@@ -2,7 +2,7 @@
 name = "vidyaos-desktop"
 version = "1.0.0"
 description = "VidyaOS Desktop Academic Suite"
-authors = ["VidyaOS Team"]
+authors = ["Girdhar Dhami"]
 edition = "2021"
 
 [build-dependencies]
