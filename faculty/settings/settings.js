@@ -144,10 +144,33 @@
     const btn = document.getElementById('btn-check-updates');
     const desc = document.getElementById('update-status-desc');
     const banner = document.getElementById('update-banner-container');
+    const activeVer = window.VIDYAOS_APP_VERSION || CURRENT_VERSION;
     if (btn) btn.textContent = 'Checking...';
 
     try {
-      const res = await fetch('/api/v1/updates/check?version=' + CURRENT_VERSION);
+      if (window.VidyaOSMobileBridge && typeof window.VidyaOSMobileBridge.checkForAppUpdates === 'function') {
+        const info = await window.VidyaOSMobileBridge.checkForAppUpdates(true);
+        if (info && info.updateAvailable) {
+          if (desc) desc.textContent = `Update available: v${info.remoteVersion} (Current: v${info.currentVersion})`;
+          if (banner) {
+            banner.style.display = 'block';
+            banner.innerHTML = `
+              <div style="padding:12px; background:var(--color-primary-light, rgba(37,99,235,0.08)); border-radius:10px; margin-top:12px; display:flex; justify-content:space-between; align-items:center; gap:12px;">
+                <div>
+                  <strong style="color:var(--color-primary);">New version v${info.remoteVersion} ready</strong>
+                  <div style="font-size:0.75rem; color:var(--text-muted);">${info.releaseNotes || 'Bug fixes and performance improvements.'}</div>
+                </div>
+                <a href="${info.downloadUrl}" target="_blank" rel="noopener noreferrer" class="btn btn-sm btn-primary">Download Update</a>
+              </div>
+            `;
+          }
+          return;
+        }
+        if (desc) desc.textContent = `You are running the latest version (v${info?.currentVersion || activeVer}). System up to date.`;
+        return;
+      }
+
+      const res = await fetch('/api/v1/updates/check?version=' + activeVer);
       const data = await res.json();
 
       if (data && data.update_available) {
@@ -155,7 +178,7 @@
         if (banner) {
           banner.style.display = 'block';
           banner.innerHTML = `
-            <div style="padding:12px; background:rgba(37,99,235,0.08); border-radius:10px; margin-top:12px; display:flex; justify-content:space-between; align-items:center;">
+            <div style="padding:12px; background:var(--color-primary-light, rgba(37,99,235,0.08)); border-radius:10px; margin-top:12px; display:flex; justify-content:space-between; align-items:center;">
               <div>
                 <strong style="color:var(--color-primary);">New version ${data.latest_version} ready</strong>
                 <div style="font-size:0.75rem; color:var(--text-muted);">${data.release_notes || 'Bug fixes and performance improvements.'}</div>
@@ -165,10 +188,10 @@
           `;
         }
       } else {
-        if (desc) desc.textContent = `You are running the latest version (${CURRENT_VERSION}). System up to date.`;
+        if (desc) desc.textContent = `You are running the latest version (v${activeVer}). System up to date.`;
       }
     } catch (_) {
-      if (desc) desc.textContent = `System is up to date with institutional version v${CURRENT_VERSION}.`;
+      if (desc) desc.textContent = `System is up to date with institutional version v${activeVer}.`;
     } finally {
       if (btn) btn.textContent = 'Checked';
     }

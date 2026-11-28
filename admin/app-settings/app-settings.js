@@ -137,25 +137,34 @@
     }
   }
 
-  function checkForUpdates() {
+  async function checkForUpdates() {
     const btn = document.getElementById('btn-check-updates');
     const desc = document.getElementById('update-status-desc');
+    const activeVer = window.VIDYAOS_APP_VERSION || CURRENT_VERSION;
     if (btn) {
       btn.disabled = true;
       btn.textContent = 'Checking...';
     }
-    setTimeout(() => {
+    try {
+      if (window.VidyaOSMobileBridge && typeof window.VidyaOSMobileBridge.checkForAppUpdates === 'function') {
+        const info = await window.VidyaOSMobileBridge.checkForAppUpdates(true);
+        if (info && info.updateAvailable) {
+          if (desc) desc.textContent = `Update available: v${info.remoteVersion} (Installed: v${info.currentVersion}).`;
+          if (typeof showToast === 'function') showToast(`New update v${info.remoteVersion} is available!`, 'info');
+          return;
+        }
+        if (desc) desc.textContent = `VidyaOS is up-to-date (Version v${info?.currentVersion || activeVer}).`;
+        if (typeof showToast === 'function') showToast('VidyaOS is running the latest production build.', 'success');
+        return;
+      }
+      if (desc) desc.textContent = `VidyaOS Institutional ERP is up-to-date (Version v${activeVer}).`;
+      if (typeof showToast === 'function') showToast('VidyaOS is running the latest production build.', 'success');
+    } finally {
       if (btn) {
         btn.disabled = false;
         btn.textContent = 'Check Now';
       }
-      if (desc) {
-        desc.textContent = `VidyaOS Institutional ERP is up-to-date (Version ${CURRENT_VERSION}). No pending patches.`;
-      }
-      if (typeof showToast === 'function') {
-        showToast('VidyaOS is running the latest production build.', 'success');
-      }
-    }, 800);
+    }
   }
 
   function toggleAppTheme() {

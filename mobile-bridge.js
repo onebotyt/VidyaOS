@@ -202,7 +202,7 @@
 
   async function checkForAppUpdates(force = false) {
     if (!isNativeShell && !force) {
-      return; // Do not display native update banners in standard web browser
+      return null; // Do not display native update banners in standard web browser
     }
     try {
       const currentVersion = (!isTauriDesktop && window.NativeAppUpdater && typeof window.NativeAppUpdater.getAppVersionName === 'function')
@@ -266,7 +266,7 @@
         }
       }
 
-      if (!remoteVersion) return;
+      if (!remoteVersion) return { updateAvailable: false, currentVersion, remoteVersion: null, downloadUrl, releaseNotes };
 
       const isNewer = (function (v1, v2) {
         if (!v1 || !v2) return false;
@@ -282,17 +282,18 @@
         return false;
       })(remoteVersion, currentVersion);
 
-      if (!isNewer) return;
+      if (!isNewer) return { updateAvailable: false, currentVersion, remoteVersion, downloadUrl, releaseNotes };
 
       // Check if user dismissed this specific version in this session
       if (!force) {
         const dismissedVer = sessionStorage.getItem('vidyaos_dismissed_update');
-        if (dismissedVer === remoteVersion) return;
+        if (dismissedVer === remoteVersion) return { updateAvailable: true, currentVersion, remoteVersion, downloadUrl, releaseNotes };
       }
 
       showUpdateNotification(remoteVersion, downloadUrl, releaseNotes);
+      return { updateAvailable: true, currentVersion, remoteVersion, downloadUrl, releaseNotes };
     } catch (_) {
-      // Non-critical, ignore network error
+      return null;
     }
   }
 
