@@ -717,6 +717,58 @@ async function handleStudentGoogleLink() {
   }
 }
 
+window.onNativeGoogleSignInSuccess = async function (data) {
+  try {
+    const payload = typeof data === 'string' ? JSON.parse(data) : data;
+    const idToken = payload?.idToken || '';
+    if (!idToken) {
+      // Fallback to web OAuth URL if Android did not return an ID token
+      const user = (typeof getCurrentUser === 'function') ? getCurrentUser() : null;
+      const origin = (window.location.origin && !window.location.origin.startsWith('file:') && !window.location.origin.startsWith('capacitor:'))
+        ? window.location.origin
+        : 'https://vidyaos-pink.vercel.app';
+      const urlRes = await fetchApi('/auth/google/url?mode=LINK&user_id=' + encodeURIComponent(user?.id || '') + '&origin=' + encodeURIComponent(origin)).catch(() => null);
+      if (urlRes && urlRes.success && urlRes.data?.url) {
+        window.location.href = urlRes.data.url;
+        return;
+      }
+      throw new Error('Google ID token was not returned.');
+    }
+
+    const res = await fetchApi('/auth/google/link', {
+      method: 'POST',
+      body: JSON.stringify({ id_token: idToken })
+    });
+    if (res && res.success) {
+      if (typeof showToast === 'function') {
+        showToast('Google account linked! You can now use 1-click Google login.', 'success');
+      } else {
+        alert('Google account linked! You can now use 1-click Google login.');
+      }
+      localStorage.removeItem('vidya_notify_google_connect');
+      localStorage.removeItem('vidya_google_unlinked');
+      if (typeof loadStudentProfile === 'function') loadStudentProfile();
+    } else {
+      throw new Error(res?.error?.message || 'Failed to link Google account');
+    }
+  } catch (err) {
+    if (typeof showToast === 'function') {
+      showToast(err.message || 'Failed to link Google account', 'error');
+    } else {
+      alert(err.message || 'Failed to link Google account');
+    }
+  }
+};
+
+window.onNativeGoogleSignInError = function (err) {
+  const msg = (err && err.message) ? err.message : 'Google Sign-In was cancelled or failed.';
+  if (typeof showToast === 'function') {
+    showToast(msg, 'error');
+  } else {
+    alert(msg);
+  }
+};
+
 window.addEventListener('message', (event) => {
   if (event.data?.type === 'GOOGLE_AUTH_SUCCESS') {
     if (typeof showToast === 'function') {

@@ -553,10 +553,13 @@
 
       if (document.getElementById('vidya-google-connect-banner')) return;
 
+      const nav = document.getElementById('gc-navbar');
+      const navHeight = nav ? Math.ceil(nav.getBoundingClientRect().height) : 64;
+
       const banner = document.createElement('div');
       banner.id = 'vidya-google-connect-banner';
       banner.setAttribute('role', 'alert');
-      banner.style.cssText = 'background:linear-gradient(90deg, #1e293b, #0f172a); color:#ffffff; padding:5px 14px; display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:8px; font-size:0.78rem; border-bottom:1px solid #334155; position:sticky; top:64px; z-index:850; box-shadow:0 2px 8px rgba(0,0,0,0.12);';
+      banner.style.cssText = `background:linear-gradient(90deg, #1e293b, #0f172a); color:#ffffff; padding:8px 14px; display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:8px; font-size:0.78rem; border-bottom:1px solid #334155; position:relative; margin-top:${navHeight}px; z-index:840; box-shadow:0 2px 8px rgba(0,0,0,0.12);`;
       banner.innerHTML = `
         <div style="display:flex; align-items:center; gap:8px; flex:1; min-width:240px;">
           <div style="width:22px; height:22px; border-radius:50%; background:#ffffff; display:flex; align-items:center; justify-content:center; flex-shrink:0;">
@@ -581,9 +584,13 @@
         </div>
       `;
 
-      const nav = document.getElementById('gc-navbar');
       if (nav && nav.parentNode) {
         nav.parentNode.insertBefore(banner, nav.nextSibling);
+        // Re-sync margin if mobile-bridge adjusts safe-area header height
+        setTimeout(() => {
+          const updatedH = Math.ceil(nav.getBoundingClientRect().height);
+          if (updatedH > 0) banner.style.marginTop = `${updatedH}px`;
+        }, 120);
       } else {
         document.body.prepend(banner);
       }
