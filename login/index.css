@@ -1316,3 +1316,9 @@ input[type="checkbox"]:checked::before {
     display: flex !important;
   }
 }
+
+/* Hide native Edge / WebView2 password reveal & clear icons so only custom eye toggle shows */
+input::-ms-reveal,
+input::-ms-clear {
+  display: none !important;
+}
