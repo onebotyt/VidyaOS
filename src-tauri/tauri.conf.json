@@ -9,7 +9,7 @@
   },
   "package": {
     "productName": "VidyaOS",
-    "version": "1.0.169"
+    "version": "1.0.170"
   },
   "tauri": {
     "allowlist": {
@@ -17,6 +17,10 @@
       "shell": {
         "all": false,
         "open": true
+      },
+      "process": {
+        "all": false,
+        "relaunch": true
       },
       "http": {
         "all": true,
@@ -26,6 +30,14 @@
           "http://*/*"
         ]
       }
+    },
+    "updater": {
+      "active": false,
+      "endpoints": [
+        "https://github.com/onebotyt/VidyaOS/releases/download/desktop-latest/latest.json"
+      ],
+      "dialog": false,
+      "pubkey": ""
     },
     "bundle": {
       "active": true,

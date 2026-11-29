@@ -188,7 +188,7 @@
 
   // 4. In-App Auto-Update Checker (Capacitor Android + Tauri Desktop)
   // Strictly for Native Mobile & Desktop Apps — NEVER show on standard web browsers
-  const DESKTOP_EXE_URL = `https://github.com/${GITHUB_REPO}/releases/download/desktop-latest/VidyaOS-Setup.exe`;
+  const DESKTOP_EXE_URL = `https://github.com/${GITHUB_REPO}/releases/download/desktop-latest/VidyaOS.msi`;
   const DESKTOP_APPIMAGE_URL = `https://github.com/${GITHUB_REPO}/releases/download/desktop-latest/VidyaOS.AppImage`;
 
   function getDesktopPlatformTarget() {
@@ -197,7 +197,7 @@
     if (plat.includes('linux') || (ua.includes('linux') && !ua.includes('android'))) {
       return { ext: '.AppImage', fallbackUrl: DESKTOP_APPIMAGE_URL };
     }
-    return { ext: '.exe', fallbackUrl: DESKTOP_EXE_URL };
+    return { ext: '.msi', fallbackUrl: DESKTOP_EXE_URL };
   }
 
   async function checkForAppUpdates(force = false) {
@@ -390,9 +390,28 @@
         }
       };
 
-      updateBtn.addEventListener('click', (e) => {
+      updateBtn.addEventListener('click', async (e) => {
         e.preventDefault();
         if (isTauriDesktop) {
+          // 1. Try Tauri's silent in-app updater first (installs in-place & relaunches with zero wizard)
+          if (window.__TAURI__?.updater?.checkUpdate && window.__TAURI__?.updater?.installUpdate) {
+            try {
+              updateBtn.disabled = true;
+              updateBtn.textContent = 'Installing update...';
+              const { shouldUpdate } = await window.__TAURI__.updater.checkUpdate();
+              if (shouldUpdate) {
+                await window.__TAURI__.updater.installUpdate();
+                updateBtn.textContent = 'Restarting VidyaOS...';
+                if (window.__TAURI__?.process?.relaunch) {
+                  await window.__TAURI__.process.relaunch();
+                }
+                return;
+              }
+            } catch (_) {
+              updateBtn.disabled = false;
+            }
+          }
+          // 2. Fallback: in-place MSI (Windows) / AppImage (Linux) upgrade
           updateBtn.textContent = 'Downloading installer...';
           if (window.__TAURI__?.shell?.open) {
             window.__TAURI__.shell.open(downloadUrl).catch(() => window.open(downloadUrl, '_blank'));

@@ -65,10 +65,26 @@ jobs:
       - name: Prepare Desktop Web Bundle (www/)
         run: node scripts/prepare-mobile.js
 
+      - name: Enable Tauri Native Updater (If Signing Secrets Configured)
+        if: ${{ secrets.TAURI_PRIVATE_KEY != '' && secrets.TAURI_PUBLIC_KEY != '' }}
+        env:
+          TAURI_PUBLIC_KEY: ${{ secrets.TAURI_PUBLIC_KEY }}
+        run: |
+          node -e "
+            const fs = require('fs');
+            const p = 'src-tauri/tauri.conf.json';
+            const c = JSON.parse(fs.readFileSync(p, 'utf8'));
+            c.tauri.updater.active = true;
+            c.tauri.updater.pubkey = process.env.TAURI_PUBLIC_KEY;
+            fs.writeFileSync(p, JSON.stringify(c, null, 2) + '\n');
+          "
+
       - name: Build Tauri Native Installers
         uses: tauri-apps/tauri-action@v0
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAURI_PRIVATE_KEY: ${{ secrets.TAURI_PRIVATE_KEY }}
+          TAURI_KEY_PASSWORD: ${{ secrets.TAURI_KEY_PASSWORD }}
         with:
           tagName: desktop-v__VERSION__
           releaseName: 'VidyaOS Desktop v__VERSION__'
