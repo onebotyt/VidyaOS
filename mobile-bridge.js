@@ -297,9 +297,42 @@
     }
   }
 
+  function formatUpdateSummary(rawNotes, version) {
+    const fallback = isTauriDesktop
+      ? `New Desktop update (v${version}) pushed by developer. Click Update Now to update VidyaOS.`
+      : `New Mobile update (v${version}) pushed by developer. Click Update Now to install.`;
+    if (!rawNotes || typeof rawNotes !== 'string') return fallback;
+
+    let clean = rawNotes
+      .replace(/\[([^\]]+)\]\([^)]+\)/g, '$1') // [text](url) -> text
+      .replace(/https?:\/\/\S+/g, '')           // remove raw URLs
+      .replace(/[#>*_`~|-]+/g, ' ')             // strip markdown symbols
+      .replace(/\s+/g, ' ')
+      .trim();
+
+    if (!clean || /Direct download link for Android|VidyaOS Android APK Release|Native VidyaOS Desktop installers/i.test(clean)) {
+      return fallback;
+    }
+    if (clean.length > 130) {
+      clean = clean.slice(0, 127).trim() + '...';
+    }
+    return clean;
+  }
+
+  function escUpdateHtml(str) {
+    return String(str || '')
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;');
+  }
+
   function showUpdateNotification(version, downloadUrl, releaseNotes) {
     if (!isNativeShell) return; // Do not display native update banner on website
     if (document.getElementById('vidyaos-update-banner')) return;
+
+    const safeVersion = escUpdateHtml(version);
+    const safeSummary = escUpdateHtml(formatUpdateSummary(releaseNotes, version));
 
     const banner = document.createElement('div');
     banner.id = 'vidyaos-update-banner';
@@ -314,8 +347,8 @@
       color: #ffffff;
       padding: 16px;
       border-radius: 16px;
-      box-shadow: 0 20px 25px -5px rgba(0, 0, 0, 0.3), 0 8px 10px -6px rgba(0, 0, 0, 0.3);
-      border: 1px solid rgba(255, 255, 255, 0.1);
+      box-shadow: 0 20px 25px -5px rgba(0, 0, 0, 0.35), 0 8px 10px -6px rgba(0, 0, 0, 0.3);
+      border: 1px solid rgba(255, 255, 255, 0.14);
       z-index: 999999;
       font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
       animation: vidyaSlideUp 0.3s cubic-bezier(0.16, 1, 0.3, 1);
@@ -329,24 +362,24 @@
         }
       </style>
       <div style="display: flex; align-items: flex-start; justify-content: space-between; gap: 12px;">
-        <div style="width: 36px; height: 36px; border-radius: 10px; background: #2563eb; display: flex; align-items: center; justify-content: center; flex-shrink: 0;">
+        <div style="width: 38px; height: 38px; border-radius: 10px; background: #2563eb; display: flex; align-items: center; justify-content: center; flex-shrink: 0;">
           <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#ffffff" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
             <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path>
             <polyline points="7 10 12 15 17 10"></polyline>
             <line x1="12" y1="15" x2="12" y2="3"></line>
           </svg>
         </div>
-        <div style="flex: 1;">
-          <div style="font-weight: 700; font-size: 0.95rem; margin-bottom: 2px;">Update Available • v${version}</div>
-          <div style="font-size: 0.8rem; color: #94a3b8; line-height: 1.35; margin-bottom: 12px;">
-            ${releaseNotes || 'A new update of VidyaOS is available with the latest features.'}
+        <div style="flex: 1; min-width: 0;">
+          <div style="font-weight: 700; font-size: 0.95rem; margin-bottom: 3px;">Update Available • v${safeVersion}</div>
+          <div style="font-size: 0.8rem; color: #cbd5e1; line-height: 1.4; margin-bottom: 12px;">
+            ${safeSummary}
           </div>
           <div style="display: flex; gap: 8px;">
             <button id="btn-update-apk" style="
               display: inline-block;
               background: #2563eb;
               color: #ffffff;
-              padding: 6px 14px;
+              padding: 7px 14px;
               border-radius: 8px;
               border: none;
               font-size: 0.82rem;
@@ -358,7 +391,7 @@
               background: rgba(255, 255, 255, 0.1);
               color: #cbd5e1;
               border: none;
-              padding: 6px 12px;
+              padding: 7px 12px;
               border-radius: 8px;
               font-size: 0.82rem;
               cursor: pointer;

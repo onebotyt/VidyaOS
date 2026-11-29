@@ -158,7 +158,7 @@
               <div style="padding:12px; background:var(--color-primary-light, rgba(37,99,235,0.08)); border-radius:10px; margin-top:12px; display:flex; justify-content:space-between; align-items:center; gap:12px;">
                 <div>
                   <strong style="color:var(--color-primary);">New version v${info.remoteVersion} ready</strong>
-                  <div style="font-size:0.75rem; color:var(--text-muted);">${info.releaseNotes || 'Bug fixes and performance improvements.'}</div>
+                  <div style="font-size:0.75rem; color:var(--text-muted);">Click Download Update to install the latest release.</div>
                 </div>
                 <a href="${info.downloadUrl}" target="_blank" rel="noopener noreferrer" class="btn btn-sm btn-primary">Download Update</a>
               </div>
