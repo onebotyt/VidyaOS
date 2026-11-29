@@ -430,21 +430,35 @@
       updateBtn.addEventListener('click', async (e) => {
         e.preventDefault();
         if (isTauriDesktop) {
-          // 1. Try Tauri's silent in-app updater first (installs in-place & relaunches with zero wizard)
+          // 1. Try Tauri's silent in-app updater first (installs in-place & relaunches with zero wizard & no terminal)
           if (window.__TAURI__?.updater?.checkUpdate && window.__TAURI__?.updater?.installUpdate) {
+            let unlistenUpdater = null;
             try {
               updateBtn.disabled = true;
-              updateBtn.textContent = 'Installing update...';
+              updateBtn.textContent = 'Checking update...';
+              if (typeof window.__TAURI__.updater.onUpdaterEvent === 'function') {
+                unlistenUpdater = await window.__TAURI__.updater.onUpdaterEvent(({ status }) => {
+                  if (status === 'PENDING') updateBtn.textContent = 'Downloading update...';
+                  else if (status === 'DOWNLOADED') updateBtn.textContent = 'Installing silently...';
+                  else if (status === 'DONE') updateBtn.textContent = 'Restarting VidyaOS...';
+                });
+              }
               const { shouldUpdate } = await window.__TAURI__.updater.checkUpdate();
               if (shouldUpdate) {
+                const curVer = window.VIDYAOS_APP_VERSION || '1.0.169';
+                try { localStorage.setItem('vidyaos_updated_from', curVer); } catch (_) {}
+                updateBtn.textContent = 'Downloading update...';
                 await window.__TAURI__.updater.installUpdate();
                 updateBtn.textContent = 'Restarting VidyaOS...';
+                if (typeof unlistenUpdater === 'function') unlistenUpdater();
                 if (window.__TAURI__?.process?.relaunch) {
                   await window.__TAURI__.process.relaunch();
                 }
                 return;
               }
             } catch (_) {
+              if (typeof unlistenUpdater === 'function') { try { unlistenUpdater(); } catch (_) {} }
+              try { localStorage.removeItem('vidyaos_updated_from'); } catch (_) {}
               updateBtn.disabled = false;
             }
           }
@@ -479,6 +493,55 @@
     });
   }
 
+  function showPostUpdateToast() {
+    if (!isNativeShell) return;
+    let prevVer = null;
+    try { prevVer = localStorage.getItem('vidyaos_updated_from'); } catch (_) {}
+    if (!prevVer) return;
+
+    const currentVersion = (!isTauriDesktop && window.NativeAppUpdater && typeof window.NativeAppUpdater.getAppVersionName === 'function')
+      ? window.NativeAppUpdater.getAppVersionName()
+      : (window.VIDYAOS_APP_VERSION || '1.0.169');
+
+    if (prevVer === currentVersion) return;
+
+    try { localStorage.removeItem('vidyaos_updated_from'); } catch (_) {}
+    if (document.getElementById('vidyaos-updated-toast')) return;
+
+    const toast = document.createElement('div');
+    toast.id = 'vidyaos-updated-toast';
+    toast.setAttribute('style', `
+      position: fixed;
+      bottom: 24px;
+      left: 16px;
+      right: 16px;
+      margin: 0 auto;
+      max-width: 400px;
+      background: #064e3b;
+      color: #ecfdf5;
+      padding: 14px 16px;
+      border-radius: 14px;
+      box-shadow: 0 20px 25px -5px rgba(0, 0, 0, 0.3);
+      border: 1px solid rgba(16, 185, 129, 0.4);
+      z-index: 999999;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      cursor: pointer;
+    `);
+    toast.innerHTML = `
+      <div style="width: 32px; height: 32px; border-radius: 8px; background: #10b981; display: flex; align-items: center; justify-content: center; flex-shrink: 0; font-weight: 700; color: #fff;">✓</div>
+      <div style="flex: 1; min-width: 0;">
+        <div style="font-weight: 700; font-size: 0.9rem;">VidyaOS Updated • v${escUpdateHtml(currentVersion)}</div>
+        <div style="font-size: 0.78rem; color: #a7f3d0;">Updated silently from v${escUpdateHtml(prevVer)}.</div>
+      </div>
+    `;
+    toast.addEventListener('click', () => toast.remove());
+    document.body.appendChild(toast);
+    setTimeout(() => { if (toast.parentNode) toast.remove(); }, 6000);
+  }
+
   // Export to window for in-app settings & UI interactions
   if (typeof window !== 'undefined') {
     window.VidyaOSMobileBridge = {
@@ -493,10 +556,14 @@
     };
 
     if (isNativeShell) {
-      if (document.readyState === 'loading') {
-        document.addEventListener('DOMContentLoaded', () => setTimeout(checkForAppUpdates, 2500));
-      } else {
+      const initBridge = () => {
+        showPostUpdateToast();
         setTimeout(checkForAppUpdates, 2500);
+      };
+      if (document.readyState === 'loading') {
+        document.addEventListener('DOMContentLoaded', initBridge);
+      } else {
+        initBridge();
       }
     }
   }

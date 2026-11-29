@@ -37,7 +37,10 @@
         "https://github.com/onebotyt/VidyaOS/releases/download/desktop-latest/latest.json"
       ],
       "dialog": false,
-      "pubkey": ""
+      "pubkey": "",
+      "windows": {
+        "installMode": "quiet"
+      }
     },
     "bundle": {
       "active": true,
