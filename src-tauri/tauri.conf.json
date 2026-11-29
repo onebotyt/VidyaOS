@@ -9,7 +9,7 @@
   },
   "package": {
     "productName": "VidyaOS",
-    "version": "1.0.174"
+    "version": "1.0.178"
   },
   "tauri": {
     "allowlist": {

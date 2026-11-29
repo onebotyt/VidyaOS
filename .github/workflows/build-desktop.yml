@@ -66,17 +66,22 @@ jobs:
         run: node scripts/prepare-mobile.js
 
       - name: Enable Tauri Native Updater (If Signing Secrets Configured)
-        if: ${{ secrets.TAURI_PRIVATE_KEY != '' && secrets.TAURI_PUBLIC_KEY != '' }}
         env:
+          TAURI_PRIVATE_KEY: ${{ secrets.TAURI_PRIVATE_KEY }}
           TAURI_PUBLIC_KEY: ${{ secrets.TAURI_PUBLIC_KEY }}
         run: |
           node -e "
+            if (!process.env.TAURI_PRIVATE_KEY || !process.env.TAURI_PUBLIC_KEY) {
+              console.log('Signing secrets not configured; keeping native updater inactive.');
+              process.exit(0);
+            }
             const fs = require('fs');
             const p = 'src-tauri/tauri.conf.json';
             const c = JSON.parse(fs.readFileSync(p, 'utf8'));
             c.tauri.updater.active = true;
             c.tauri.updater.pubkey = process.env.TAURI_PUBLIC_KEY;
             fs.writeFileSync(p, JSON.stringify(c, null, 2) + '\n');
+            console.log('Enabled Tauri native updater with configured public key.');
           "
 
       - name: Build Tauri Native Installers
