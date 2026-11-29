@@ -439,13 +439,20 @@
     }, 0);
     const markedSessionCols = matrixCols.filter(col =>
       grid.students.some(s => {
-        const mk = (col.session_key && s.attendance_marks?.[col.session_key]) ||
+        const mk = (col.session_id && s.session_marks?.[col.session_id]) ||
+                   (col.session_key && s.attendance_marks?.[col.session_key]) ||
                    (col.col_key && s.attendance_marks?.[col.col_key]) ||
+                   s.attendance_marks?.[`${col.date}_p${col.period_number || 1}`] ||
                    s.attendance_marks?.[col.date];
-        return mk === 'PRESENT' || mk === 'ABSENT';
+        return mk === 'PRESENT' || mk === 'ABSENT' || mk === 'LATE';
       })
     ).length;
-    const registerTotalHeld = Math.max(maxStudentMarked, markedSessionCols);
+    const registerTotalHeld = Math.max(
+      Number(grid.total_conducted || 0),
+      maxStudentMarked,
+      markedSessionCols,
+      Array.isArray(grid.finalized_sessions) ? grid.finalized_sessions.length : 0
+    );
 
     let bodyHtml = grid.students.map((st, sIdx) => {
       const isTransferred = st.enrollment_status === 'TRANSFERRED';
