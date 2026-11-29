@@ -599,13 +599,13 @@ async function loadGroupMetadata(groupId) {
     renderSheetSelectorDropdownOptions();
     renderSubsheetControls();
 
-    // 5. HYDRATE LIVE DATA FROM DATABASE (forceRefresh = true)!
-    hydrateAcademicSheetsFromGroup(true);
+    // 5. HYDRATE LIVE DATA (Load saved local edits if present, then merge fresh classroom marks)
+    hydrateAcademicSheetsFromGroup(false);
     renderExcelGrid(true);
     if (typeof hideOfficeScreenLoader === 'function') hideOfficeScreenLoader();
   } catch (err) {
     console.error('Error fetching group metadata:', err);
-    hydrateAcademicSheetsFromGroup(true);
+    hydrateAcademicSheetsFromGroup(false);
     renderExcelGrid(true);
     if (typeof hideOfficeScreenLoader === 'function') hideOfficeScreenLoader();
   }
@@ -7151,8 +7151,11 @@ function scrollToActiveCell() {
 
 /* ── Global Keyboard Shortcuts ── */
 window.addEventListener('keydown', (e) => {
-  // If active in a regular modal input or search, bypass spreadsheet shortcuts
+  // If active in a regular modal input, search, formula bar, or name box, let native typing work
   if (e.target.matches('input:not(#excel-formula-input):not(#excel-name-box), textarea:not(#excel-inline-editor), select')) {
+    return;
+  }
+  if (e.target.matches('#excel-formula-input, #excel-name-box') && !((e.ctrlKey || e.metaKey) && ['s', 'z', 'y'].includes(e.key.toLowerCase()))) {
     return;
   }
 
@@ -7257,6 +7260,7 @@ window.addEventListener('keydown', (e) => {
     startInlineEditing(EXCEL_WB.activeCell.r, EXCEL_WB.activeCell.c);
   } else if (e.key.length === 1 && !e.ctrlKey && !e.metaKey && !e.altKey) {
     // Begin typing directly into cell
+    e.preventDefault();
     startInlineEditing(EXCEL_WB.activeCell.r, EXCEL_WB.activeCell.c, e.key);
   }
 });
@@ -11402,7 +11406,8 @@ function hydrateAcademicSheetsFromGroup(forceRefresh = false) {
             !(s.merges || []).some(m => m.s.r === 0 && m.e.r === 1 && m.s.c === 4)
           ));
 
-          if (isStale || hasBrokenSingleTest || !parsed || !Array.isArray(parsed.sheets) || parsed.sheets.length < 4 || hasObsoleteGrade || hasBrokenBannerInGrid || !hasSingleTests || !hasStudentRow || !isTwoTier || !hasFiveCols) {
+          const requireSingleTests = Array.isArray(S.tests) && S.tests.length > 0;
+          if (isStale || hasBrokenSingleTest || !parsed || !Array.isArray(parsed.sheets) || parsed.sheets.length < 4 || hasObsoleteGrade || hasBrokenBannerInGrid || (requireSingleTests && !hasSingleTests) || !hasStudentRow || !isTwoTier || !hasFiveCols) {
             localStorage.removeItem(key);
           } else {
             // Auto-heal single-test and other sheet headers if any subtle attribute was missing
