@@ -1536,25 +1536,109 @@ function simulateEspDetection() {
   });
 }
 
+let activeUsbSerialPort = null;
+let currentConfigModalDevice = null;
+
+function getEsp32CloudEndpointBase() {
+  if (typeof window !== 'undefined' && window.VIDYAOS_API_BASE) {
+    return `${window.VIDYAOS_API_BASE.replace(/\/+$/, '')}/devices/esp32`;
+  }
+  const host = (typeof window !== 'undefined' && window.location && window.location.hostname) ? window.location.hostname : '';
+  if (host === 'localhost' || host === '127.0.0.1') {
+    return `${window.location.origin}/api/v1/devices/esp32`;
+  }
+  return 'https://vidyaos-backend.onrender.com/api/v1/devices/esp32';
+}
+
+async function sendWebSerialCommand(port, cmdLine, expectedPrefix, timeoutMs = 4500) {
+  if (!port) throw new Error('No USB serial port selected.');
+  if (!port.readable || !port.writable) {
+    await port.open({ baudRate: 115200 });
+  }
+  const encoder = new TextEncoder();
+  const writer = port.writable.getWriter();
+  try {
+    await writer.write(encoder.encode(cmdLine + '\n'));
+  } finally {
+    writer.releaseLock();
+  }
+
+  const decoder = new TextDecoder();
+  const reader = port.readable.getReader();
+  let buf = '';
+  const deadline = Date.now() + timeoutMs;
+
+  try {
+    while (Date.now() < deadline) {
+      const remaining = Math.max(100, deadline - Date.now());
+      const readPromise = reader.read();
+      const timeoutPromise = new Promise(resolve => setTimeout(() => resolve({ timeout: true }), remaining));
+      const result = await Promise.race([readPromise, timeoutPromise]);
+      if (result.timeout || result.done) break;
+      if (result.value) {
+        buf += decoder.decode(result.value, { stream: true });
+        const lines = buf.split(/\r?\n/);
+        buf = lines.pop() || '';
+        for (const line of lines) {
+          const trimmed = line.trim();
+          if (trimmed.startsWith(expectedPrefix)) {
+            const payloadStr = trimmed.slice(expectedPrefix.length);
+            try { return JSON.parse(payloadStr); } catch (_) { return { raw: payloadStr }; }
+          }
+        }
+      }
+    }
+    throw new Error('ESP32 did not respond in time. Ensure latest firmware is flashed.');
+  } finally {
+    try { await reader.cancel(); } catch (_) {}
+    reader.releaseLock();
+  }
+}
+
 async function detectViaWebSerial() {
   if (!navigator.serial) {
-    showToast('Web Serial API is supported in Google Chrome & Edge. Using auto-probe fallback.', 'info');
-    simulateEspDetection();
+    showToast('Web Serial API requires Google Chrome or Microsoft Edge on PC/Laptop.', 'warning');
     return;
   }
+  const statusEl = document.getElementById('usb-detect-status');
+  const btn = document.getElementById('btn-find-esp-usb');
   try {
-    showToast('Select your ESP32 USB COM port (CH340/CP2102) from the browser prompt...', 'info');
+    if (btn) { btn.disabled = true; btn.textContent = 'Scanning COM...'; }
+    if (statusEl) { statusEl.textContent = 'Select your ESP32 COM port from browser popup...'; statusEl.style.color = 'var(--text-muted)'; }
+
     const port = await navigator.serial.requestPort();
-    await port.open({ baudRate: 115200 });
-    showToast('USB Serial connected to ESP32! Reading hardware telemetry...', 'success');
-    simulateEspDetection();
-    setTimeout(async () => {
-      try { await port.close(); } catch (_) { }
-    }, 2000);
+    activeUsbSerialPort = port;
+    if (statusEl) statusEl.textContent = 'Handshaking with ESP32 on USB...';
+
+    const info = await sendWebSerialCommand(port, 'VIDYAOS_IDENTIFY', 'VIDYAOS_INFO:', 4500);
+
+    const uidInput = document.getElementById('esp-uid-input');
+    if (uidInput && info.uid) uidInput.value = info.uid;
+
+    const nameInput = document.getElementById('esp-name-input');
+    if (nameInput && !nameInput.value.trim()) {
+      const deptName = espOverviewData?.department?.name || 'IT Department';
+      nameInput.value = `${deptName} Biometric Node`;
+    }
+
+    if (statusEl) {
+      statusEl.innerHTML = `Connected on USB &bull; MAC <strong>${escHtml(info.mac || '--')}</strong> &bull; ${escHtml(info.fw || 'v3.1.0')}`;
+      statusEl.style.color = 'var(--status-present)';
+    }
+    showToast(`ESP32 detected on USB (${info.mac || info.uid})! Ready to pair & provision.`, 'success');
+    onEspDeviceDetected({ device_uid: info.uid || 'ESP32-USB', mac: info.mac });
   } catch (err) {
     if (err.name !== 'NotFoundError') {
-      showToast('USB Serial error: ' + err.message, 'warning');
+      if (statusEl) {
+        statusEl.textContent = 'USB handshaking failed: ' + err.message;
+        statusEl.style.color = 'var(--status-absent)';
+      }
+      showToast('USB Serial: ' + err.message, 'warning');
+    } else if (statusEl) {
+      statusEl.textContent = 'Port selection cancelled.';
     }
+  } finally {
+    if (btn) { btn.disabled = false; btn.textContent = 'Find ESP on USB'; }
   }
 }
 
@@ -1622,11 +1706,15 @@ async function submitRegisterEspDevice(e) {
     return;
   }
 
-  const btn = document.getElementById('btn-submit-pair-esp');
+  const btn = document.querySelector('#register-device-modal button[type="submit"]') || document.getElementById('btn-submit-pair-esp');
+  const origBtnText = btn ? btn.textContent : 'Save & Connect Machine';
   if (btn) {
     btn.disabled = true;
-    btn.textContent = 'Pairing Terminal...';
+    btn.textContent = 'Pairing Machine...';
   }
+
+  const wifiSsid = (document.getElementById('esp-prov-wifi-ssid')?.value || '').trim();
+  const wifiPass = (document.getElementById('esp-prov-wifi-pass')?.value || '');
 
   try {
     const res = await fetchApi('/devices', {
@@ -1641,27 +1729,91 @@ async function submitRegisterEspDevice(e) {
       })
     });
 
-    if (btn) {
-      btn.disabled = false;
-      btn.textContent = 'Add & Pair ESP Terminal';
-    }
-
     if (res && res.success) {
-      showToast(`ESP32 Terminal "${name}" paired successfully!`, 'success');
+      const assignedSecret = res.data?.secret_key || secret;
+      const assignedUid = res.data?.device_uid || uid;
+
+      // If USB COM port is connected, push secure credentials directly to ESP32 NVS!
+      if (activeUsbSerialPort) {
+        try {
+          if (btn) btn.textContent = 'Provisioning ESP32 via USB...';
+          const provPayload = {
+            uid: assignedUid,
+            secret: assignedSecret,
+            server: getEsp32CloudEndpointBase(),
+            ...(wifiSsid ? { ssid: wifiSsid, pass: wifiPass } : {})
+          };
+          await sendWebSerialCommand(
+            activeUsbSerialPort,
+            'VIDYAOS_PROVISION:' + JSON.stringify(provPayload),
+            'VIDYAOS_PROVISION_OK:',
+            5000
+          );
+          try { await activeUsbSerialPort.close(); } catch (_) {}
+          activeUsbSerialPort = null;
+          showToast(`Machine "${name}" paired & provisioned wirelessly over USB!`, 'success');
+          closeRegisterDeviceModal();
+          await loadEsp32Overview();
+          return;
+        } catch (usbErr) {
+          showToast('Saved to cloud, but USB push failed: ' + usbErr.message, 'warning');
+        }
+      } else {
+        showToast(`ESP32 Terminal "${name}" paired successfully!`, 'success');
+      }
+
       closeRegisterDeviceModal();
       await loadEsp32Overview();
       if (res.data?.id) {
         showEspConfigModal(res.data.id);
       }
     } else {
-      showToast(res?.message || 'Failed to register ESP32 terminal.', 'error');
+      const errMsg = res?.error?.message || res?.message || 'Failed to register ESP32 terminal.';
+      showToast(errMsg, 'error');
     }
   } catch (err) {
+    showToast('Error registering device: ' + err.message, 'error');
+  } finally {
     if (btn) {
       btn.disabled = false;
-      btn.textContent = 'Add & Pair ESP Terminal';
+      btn.textContent = origBtnText;
     }
-    showToast('Error registering device: ' + err.message, 'error');
+  }
+}
+
+async function provisionCurrentConfigViaUsb() {
+  if (!currentConfigModalDevice) return;
+  if (!navigator.serial) {
+    showToast('Web Serial API requires Google Chrome or Microsoft Edge.', 'warning');
+    return;
+  }
+  const btn = document.getElementById('btn-push-config-usb');
+  try {
+    if (btn) { btn.disabled = true; btn.textContent = 'Select COM Port...'; }
+    const port = activeUsbSerialPort || await navigator.serial.requestPort();
+    if (btn) btn.textContent = 'Provisioning via USB...';
+    const provPayload = {
+      uid: currentConfigModalDevice.device_uid || currentConfigModalDevice.device_uuid,
+      secret: currentConfigModalDevice.secret_key || '',
+      server: getEsp32CloudEndpointBase()
+    };
+    await sendWebSerialCommand(
+      port,
+      'VIDYAOS_PROVISION:' + JSON.stringify(provPayload),
+      'VIDYAOS_PROVISION_OK:',
+      5000
+    );
+    try { await port.close(); } catch (_) {}
+    activeUsbSerialPort = null;
+    showToast('ESP32 securely provisioned! Connecting wirelessly to cloud now...', 'success');
+    closeEspConfigModal();
+    setTimeout(() => loadEsp32Overview(), 2500);
+  } catch (err) {
+    if (err.name !== 'NotFoundError') {
+      showToast('USB Provisioning failed: ' + err.message, 'error');
+    }
+  } finally {
+    if (btn) { btn.disabled = false; btn.textContent = 'Push to ESP via USB'; }
   }
 }
 
@@ -1669,8 +1821,9 @@ async function submitRegisterEspDevice(e) {
 function showEspConfigModal(deviceId) {
   const dev = (espOverviewData.devices || []).find(d => Number(d.id) === Number(deviceId));
   if (!dev) return;
+  currentConfigModalDevice = dev;
 
-  const serverBase = `${window.location.protocol}//${window.location.host}/api/v1/devices/esp32`;
+  const serverBase = getEsp32CloudEndpointBase();
   const code = `// ═══════════════════════════════════════════════════════════════════════════
 // VIDYAOS SECURE HARDWARE CONFIGURATION FILE (config.h)
 // Device: ${dev.name} (${dev.device_uid || dev.device_uuid})
@@ -2597,6 +2750,7 @@ window.submitRegisterEspDevice = submitRegisterEspDevice;
 window.submitRegisterDevice = submitRegisterEspDevice;
 window.generateRandomHexSecret = generateRandomHexSecret;
 window.showEspConfigModal = showEspConfigModal;
+window.provisionCurrentConfigViaUsb = provisionCurrentConfigViaUsb;
 window.closeEspConfigModal = closeEspConfigModal;
 window.copyEspConfigCode = copyEspConfigCode;
 window.loadDeviceWifiNetworks = loadDeviceWifiNetworks;

@@ -471,6 +471,17 @@
           style="background:none; border:none; font-size:1.4rem; cursor:pointer; color:var(--text-muted);">&times;</button>
       </div>
       <form onsubmit="submitRegisterDevice(event)">
+        <div style="padding:0.65rem 0.75rem; border:1px dashed var(--border-color); border-radius:var(--radius-md, 8px); background:var(--bg-surface); margin-bottom:0.85rem;">
+          <div style="display:flex; justify-content:space-between; align-items:center; gap:0.5rem; flex-wrap:wrap;">
+            <div>
+              <div style="font-size:0.82rem; font-weight:700; color:var(--text-main);">USB Auto-Detect &amp; Secure Provisioning</div>
+              <div id="usb-detect-status" style="font-size:0.72rem; color:var(--text-muted); margin-top:2px;">Plug ESP32 into PC USB, then click Find ESP on USB.</div>
+            </div>
+            <button type="button" id="btn-find-esp-usb" class="btn btn-secondary btn-sm" onclick="detectViaWebSerial()">
+              Find ESP on USB
+            </button>
+          </div>
+        </div>
         <div class="form-group">
           <label class="form-label">Machine Name <span style="color:var(--status-absent);">*</span></label>
           <input type="text" id="esp-name-input" class="form-control" placeholder="e.g. IT Department Classroom Scanner" required>
@@ -486,6 +497,16 @@
           <select id="esp-dept-input" class="form-select">
             <option value="">Your Assigned Department</option>
           </select>
+        </div>
+        <div style="display:grid; grid-template-columns:1fr 1fr; gap:0.5rem; margin-bottom:0.5rem;">
+          <div class="form-group" style="margin-bottom:0;">
+            <label class="form-label" style="font-size:0.75rem;">Wi-Fi SSID (Optional USB Push)</label>
+            <input type="text" id="esp-prov-wifi-ssid" class="form-control" placeholder="e.g. Airtel_Ruby">
+          </div>
+          <div class="form-group" style="margin-bottom:0;">
+            <label class="form-label" style="font-size:0.75rem;">Wi-Fi Password</label>
+            <input type="password" id="esp-prov-wifi-pass" class="form-control" placeholder="Optional">
+          </div>
         </div>
         <div style="display:flex; justify-content:flex-end; gap:0.5rem; margin-top:0.85rem;">
           <button type="button" class="btn btn-secondary" onclick="closeRegisterDeviceModal()">Cancel</button>
@@ -508,6 +529,7 @@
       </div>
       <pre id="esp-config-code" style="background:#0b1120; color:#38bdf8; padding:0.75rem; border-radius:8px; font-size:0.74rem; max-height:280px; overflow-y:auto;"></pre>
       <div style="display:flex; justify-content:flex-end; gap:0.5rem; margin-top:0.75rem;">
+        <button type="button" class="btn btn-primary btn-sm" id="btn-push-config-usb" onclick="provisionCurrentConfigViaUsb()">Push to ESP via USB</button>
         <button type="button" class="btn btn-secondary" onclick="closeEspConfigModal()">Close</button>
       </div>
     </div>
@@ -743,7 +765,7 @@
   <script src="/faculty/components/faculty-ui.js?v=20261116"></script>
   <script src="/faculty/components/header/header.js?v=20261116"></script>
   <script src="/faculty/components/sidebar/sidebar.js?v=20261116"></script>
-  <script src="/faculty/esp32-devices/esp32-devices.js?v=20261129a"></script>
+  <script src="/faculty/esp32-devices/esp32-devices.js?v=20261129b"></script>
 </body>
 
 </html>
