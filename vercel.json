@@ -851,6 +851,18 @@
       "destination": "/student/group-detail/index.html"
     },
     {
+      "source": "/student/groups",
+      "destination": "/student/group-detail/index.html"
+    },
+    {
+      "source": "/student/groups/",
+      "destination": "/student/group-detail/index.html"
+    },
+    {
+      "source": "/student/groups.html",
+      "destination": "/student/group-detail/index.html"
+    },
+    {
       "source": "/:section/:page.css",
       "destination": "/:section/:page/:page.css"
     },
