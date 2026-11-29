@@ -101,6 +101,7 @@ var EXCEL_WB = window.EXCEL_WB = window.EXCEL_WB || {
   bannerVisible: true,
   signaturesVisible: false,
   autoFit: true,
+  plainEnglishMode: true,
   pageLayout: {
     orientation: 'landscape',
     size: 'A4',
@@ -6539,7 +6540,11 @@ function updateFormulaBarUI() {
 
   if (formulaInput && !EXCEL_WB.isEditing) {
     const cell = getCell(sheet, r, c);
-    formulaInput.value = cell.f || (cell.raw !== undefined ? cell.raw : '');
+    if (cell.f && EXCEL_WB.plainEnglishMode && typeof translateExcelFormulaToPlainEnglish === 'function') {
+      formulaInput.value = translateExcelFormulaToPlainEnglish(cell.f, sheet, r, c) || cell.f;
+    } else {
+      formulaInput.value = cell.f || (cell.raw !== undefined ? cell.raw : '');
+    }
   }
 
   updateStatusBarStats();
@@ -6765,7 +6770,11 @@ function cancelFormulaInput() {
   const cell = getCell(sheet, r, c);
   const formulaInput = document.getElementById('excel-formula-input');
   if (formulaInput) {
-    formulaInput.value = cell.f || (cell.raw !== undefined ? cell.raw : '');
+    if (cell.f && EXCEL_WB.plainEnglishMode && typeof translateExcelFormulaToPlainEnglish === 'function') {
+      formulaInput.value = translateExcelFormulaToPlainEnglish(cell.f, sheet, r, c) || cell.f;
+    } else {
+      formulaInput.value = cell.f || (cell.raw !== undefined ? cell.raw : '');
+    }
   }
 }
 
@@ -8517,26 +8526,140 @@ function applyNaturalFormulaIfMatched(rawInput, sheet, r, c) {
   return res;
 }
 
-function openEasyFormulaModal() {
+function getColShortHeader(headerCols, colIdx) {
+  const found = headerCols.find(h => h.col === colIdx);
+  if (!found) return colToLetter(colIdx);
+  return found.label.replace(/\([^)]*\)/g, '').replace(/\s+/g, ' ').trim() || found.label;
+}
+
+function translateExcelFormulaToPlainEnglish(formulaStr, sheet, rowIdx, colIdx) {
+  if (!formulaStr || typeof formulaStr !== 'string' || !formulaStr.startsWith('=') || !sheet) return formulaStr || '';
+  const headerCols = buildSheetHeaderAliases(sheet);
+  let body = formulaStr.slice(1).trim();
+
+  // 1. Expand ranges like F4:I4 into individual column names joined by ", " (or " + " inside SUM)
+  body = body.replace(/(\$?)([A-Za-z]+)(\$?)([0-9]+):(\$?)([A-Za-z]+)(\$?)([0-9]+)/g, (m, _1, c1L, _2, r1S, _3, c2L, _4, r2S) => {
+    const c1 = letterToCol(c1L);
+    const c2 = letterToCol(c2L);
+    if (r1S === r2S && Math.abs(c2 - c1) <= 8) {
+      const names = [];
+      for (let cc = Math.min(c1, c2); cc <= Math.max(c1, c2); cc++) {
+        names.push(getColShortHeader(headerCols, cc));
+      }
+      return names.join(', ');
+    }
+    return `${getColShortHeader(headerCols, c1)} to ${getColShortHeader(headerCols, c2)}`;
+  });
+
+  // 2. Replace single cell refs like F4 with human column name
+  body = body.replace(/(\$?)([A-Za-z]+)(\$?)([0-9]+)/g, (m, _1, cL) => {
+    return getColShortHeader(headerCols, letterToCol(cL));
+  });
+
+  // 3. Simplify common Excel function patterns to Plain English
+  body = body
+    .replace(/^\(?\s*SUM\(([^)]+)\)\s*-\s*MIN\(([^)]+)\)\s*\)?$/i, (_, a) => `best 2 of ${a}`)
+    .replace(/\bSUM\(([^)]+)\)/gi, (_, args) => args.split(',').map(s => s.trim()).join(' + '))
+    .replace(/\bAVERAGE\(([^)]+)\)/gi, (_, args) => `avg(${args})`)
+    .replace(/\bROUND\(\s*(.+?)\s*,\s*\d+\s*\)/gi, (_, inner) => inner)
+    .replace(/\s*\+\s*/g, ' + ')
+    .replace(/\s*-\s*/g, ' - ')
+    .replace(/\s+/g, ' ')
+    .trim();
+
+  if (colIdx !== undefined && colIdx !== null) {
+    const targetName = getColShortHeader(headerCols, colIdx);
+    if (targetName && targetName !== colToLetter(colIdx)) {
+      return `${body} = ${targetName}`;
+    }
+  }
+  return body;
+}
+
+function togglePlainEnglishFormulaMode() {
+  EXCEL_WB.plainEnglishMode = !EXCEL_WB.plainEnglishMode;
+  const btn = document.getElementById('btn-formula-plain-toggle');
+  if (btn) {
+    btn.classList.toggle('active', Boolean(EXCEL_WB.plainEnglishMode));
+    btn.textContent = `Plain English: ${EXCEL_WB.plainEnglishMode ? 'ON' : 'OFF'}`;
+  }
+  updateFormulaBarUI();
+  if (typeof showStudioToast === 'function') {
+    showStudioToast(`Formula Bar set to ${EXCEL_WB.plainEnglishMode ? 'Plain English' : 'Excel Syntax'} mode`, 'info');
+  }
+}
+
+function openEasyFormulaModal(showExisting = false) {
   const sheet = getActiveSheet();
   if (!sheet) return;
   const r = Math.max(3, EXCEL_WB.activeCell?.r ?? 3);
   const rowNumEl = document.getElementById('easy-formula-row-num');
   if (rowNumEl) rowNumEl.textContent = String(r + 1);
 
+  const headers = buildSheetHeaderAliases(sheet);
   const chipsEl = document.getElementById('easy-formula-col-chips');
   if (chipsEl) {
-    const headers = buildSheetHeaderAliases(sheet);
     chipsEl.innerHTML = headers.map(h => `
       <button type="button" class="excel-tool-btn" style="font-size:0.75rem;padding:4px 8px;"
         onclick="insertEasyFormulaToken('${h.label.replace(/'/g, "\\'")}')">${h.label}</button>
     `).join('');
   }
+
+  // Populate current sheet's existing formulas converted to Plain English
+  const existingWrap = document.getElementById('easy-formula-existing-wrap');
+  const existingList = document.getElementById('easy-formula-existing-list');
+  if (existingWrap && existingList) {
+    const formulaCols = [];
+    const seenCols = new Set();
+    const maxC = sheet.colsCount || 16;
+    const maxR = Math.min(sheet.rowsCount || 40, 15);
+    for (let c = 0; c < maxC; c++) {
+      for (let rr = 3; rr < maxR; rr++) {
+        const cell = getCell(sheet, rr, c);
+        if (cell && cell.f && !seenCols.has(c)) {
+          seenCols.add(c);
+          const colName = getColShortHeader(headers, c);
+          const plain = translateExcelFormulaToPlainEnglish(cell.f, sheet, rr, c);
+          formulaCols.push({ col: c, colName, row: rr, excel: cell.f, plain });
+          break;
+        }
+      }
+    }
+    if (formulaCols.length > 0) {
+      existingWrap.style.display = 'block';
+      existingList.innerHTML = formulaCols.map(item => `
+        <button type="button" class="excel-tool-btn"
+          style="text-align:left;display:flex;justify-content:space-between;align-items:center;gap:8px;padding:6px 10px;width:100%;"
+          onclick="loadPlainFormulaIntoEditor('${item.plain.replace(/'/g, "\\'")}', ${item.col})">
+          <span style="font-weight:700;color:var(--text-main);">${escapeHtml(item.colName)}</span>
+          <span style="font-size:0.76rem;color:var(--color-primary);font-family:monospace;">${escapeHtml(item.plain)}</span>
+        </button>
+      `).join('');
+    } else {
+      existingWrap.style.display = showExisting ? 'block' : 'none';
+      existingList.innerHTML = '<div style="font-size:0.78rem;color:var(--text-muted);">No formulas found on this sheet yet.</div>';
+    }
+  }
+
+  const activeCell = getCell(sheet, r, EXCEL_WB.activeCell?.c ?? 0);
   const input = document.getElementById('easy-formula-input');
-  if (input) input.value = '';
+  if (input) {
+    input.value = (activeCell && activeCell.f)
+      ? translateExcelFormulaToPlainEnglish(activeCell.f, sheet, r, EXCEL_WB.activeCell?.c ?? 0)
+      : '';
+  }
   previewEasyFormula();
   openModal('modal-easy-formula');
   setTimeout(() => input?.focus(), 60);
+}
+
+function loadPlainFormulaIntoEditor(plainStr, colIdx) {
+  const input = document.getElementById('easy-formula-input');
+  if (!input) return;
+  if (EXCEL_WB.activeCell) EXCEL_WB.activeCell.c = colIdx;
+  input.value = plainStr;
+  previewEasyFormula();
+  input.focus();
 }
 
 function closeEasyFormulaModal() {

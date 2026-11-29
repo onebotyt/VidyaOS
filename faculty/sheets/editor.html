@@ -1010,6 +1010,17 @@
                       </span>
                       <span class="excel-btn-label">Easy Formula</span>
                     </button>
+                    <button type="button" class="excel-action-btn-large" id="btn-explain-formulas"
+                      onclick="openEasyFormulaModal(true)"
+                      title="Convert &amp; view all formulas in this sheet in Plain English">
+                      <span class="excel-icon">
+                        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+                          stroke-width="2">
+                          <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z" />
+                        </svg>
+                      </span>
+                      <span class="excel-btn-label">Plain English</span>
+                    </button>
                     <button type="button" class="excel-action-btn-large" onclick="openInsertFunctionModal()"
                       title="Browse Function Library">
                       <span class="excel-icon"
@@ -1406,10 +1417,14 @@
           </div>
 
           <!-- Formula Input Line -->
-          <div class="excel-formula-input-wrap">
+          <div class="excel-formula-input-wrap" style="display:flex;align-items:center;gap:6px;">
             <input type="text" class="excel-formula-input" id="excel-formula-input"
-              placeholder="Enter value, text, or formula starting with =" spellcheck="false" autocomplete="off"
-              oninput="onFormulaBarInput(this.value)" onkeydown="onFormulaBarKeyDown(event)">
+              placeholder="Enter value, or plain formula like ut1+ut2+ut3=total" spellcheck="false" autocomplete="off"
+              oninput="onFormulaBarInput(this.value)" onkeydown="onFormulaBarKeyDown(event)" style="flex:1;min-width:0;">
+            <button type="button" class="excel-tool-btn active" id="btn-formula-plain-toggle"
+              onclick="togglePlainEnglishFormulaMode()"
+              title="Toggle Formula Bar between Plain English and Excel syntax"
+              style="flex-shrink:0;font-size:0.7rem;padding:3px 8px;border-radius:6px;white-space:nowrap;">Plain English: ON</button>
           </div>
         </div>
 
@@ -2584,6 +2599,10 @@
           <div style="padding:10px 12px;border-radius:8px;border:1px solid var(--border-subtle);background:var(--bg-subtle, var(--bg-surface));">
             <div style="font-size:0.72rem;font-weight:700;color:var(--text-muted);text-transform:uppercase;letter-spacing:0.4px;">Translated Excel Formula (Row <span id="easy-formula-row-num">4</span>)</div>
             <div id="easy-formula-preview" style="margin-top:4px;font-family:monospace;font-size:0.88rem;font-weight:700;color:var(--color-primary);">Type an expression above to preview…</div>
+          </div>
+          <div id="easy-formula-existing-wrap" style="display:none;">
+            <div style="font-size:0.74rem;font-weight:700;color:var(--text-muted);margin-bottom:6px;">Current Sheet Formulas (in Plain English — click to edit):</div>
+            <div id="easy-formula-existing-list" style="display:flex;flex-direction:column;gap:6px;max-height:150px;overflow-y:auto;"></div>
           </div>
         </div>
         <div class="studio-modal-footer" style="display:flex;justify-content:flex-end;gap:8px;padding:12px 16px;border-top:1px solid var(--border-subtle);">
