@@ -6735,6 +6735,14 @@ function cancelInlineEditor() {
 function onFormulaBarInput(val) {
   const sheet = getActiveSheet();
   const { r, c } = EXCEL_WB.activeCell;
+  const existing = getCell(sheet, r, c);
+  const str = String(val ?? '');
+  // Never overwrite an existing formula or mid-typed plain-English expression on every keystroke;
+  // wait for Enter (acceptFormulaInput) so partial typing never corrupts cell.f into #CIRCULAR!.
+  if ((existing && existing.f) || EXCEL_WB.plainEnglishMode || str.trim().startsWith('=') || /[+\-*/]/.test(str)) {
+    EXCEL_WB.formulaBarDirty = true;
+    return;
+  }
   setCell(sheet, r, c, val);
   const td = document.querySelector(`.cell-${r}-${c}`);
   if (td) td.textContent = val;
@@ -6755,14 +6763,20 @@ function acceptFormulaInput() {
   const formulaInput = document.getElementById('excel-formula-input');
   const sheet = getActiveSheet();
   if (formulaInput && sheet) {
+    EXCEL_WB.formulaBarDirty = false;
     const { r, c } = EXCEL_WB.activeCell;
     const translated = typeof applyNaturalFormulaIfMatched === 'function'
       ? applyNaturalFormulaIfMatched(formulaInput.value, sheet, r, c)
       : null;
     if (translated) {
-      formulaInput.value = translated.formula;
+      formulaInput.value = EXCEL_WB.plainEnglishMode && typeof translateExcelFormulaToPlainEnglish === 'function'
+        ? (translateExcelFormulaToPlainEnglish(translated.formula, sheet, translated.targetRow, translated.targetCol) || translated.formula)
+        : translated.formula;
     } else {
-      onFormulaBarInput(formulaInput.value);
+      setCell(sheet, r, c, formulaInput.value);
+      const td = document.querySelector(`.cell-${r}-${c}`);
+      if (td) td.textContent = formulaInput.value;
+      markWorkbookUnsaved();
     }
   }
   recalculateAllSheetFormulas(true);
@@ -8529,7 +8543,7 @@ function resolveHeaderColumn(nameToken, headerCols, preferNearCol) {
 function translateNaturalFormula(rawInput, sheet, rowIdx, colIdx) {
   if (!rawInput || typeof rawInput !== 'string' || !sheet) return null;
   let text = rawInput.trim();
-  if (!text) return null;
+  if (!text || /#(CIRCULAR|REF|ERROR|DIV\/0|VALUE|NAME)!/i.test(text)) return null;
 
   const headerCols = buildSheetHeaderAliases(sheet);
   if (headerCols.length === 0) return null;
@@ -8601,6 +8615,22 @@ function translateNaturalFormula(rawInput, sheet, rowIdx, colIdx) {
       return `${prefix}__CELL_${tokenIdx}__`;
     });
   }
+
+  // 4. Also resolve standalone column letters (e.g. "(F + G + H + I + J) / 5") when headers are numbers like 1..5
+  const maxCols = sheet.colsCount || 26;
+  expr = expr.replace(/(^|[^A-Za-z0-9_$])([A-Za-z]{1,2})(?=$|[^A-Za-z0-9_$])/g, (full, prefix, letters) => {
+    const up = letters.toUpperCase();
+    if (reservedWords.has(up.toLowerCase())) return full;
+    const cIdx = letterToCol(up);
+    if (cIdx >= 0 && cIdx < maxCols && cIdx !== targetCol) {
+      usedCols.push(cIdx);
+      const tokenIdx = placeholders.length;
+      placeholders.push(`${up}${excelRow}`);
+      matchedCount++;
+      return `${prefix}__CELL_${tokenIdx}__`;
+    }
+    return full;
+  });
 
   if (matchedCount === 0) return null;
 
