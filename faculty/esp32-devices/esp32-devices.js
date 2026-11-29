@@ -1612,6 +1612,7 @@ async function detectViaWebSerial() {
     if (statusEl) statusEl.textContent = 'Handshaking with ESP32 on USB...';
 
     const info = await sendWebSerialCommand(port, 'VIDYAOS_IDENTIFY', 'VIDYAOS_INFO:', 4500);
+    try { await port.close(); } catch (_) {}
 
     const uidInput = document.getElementById('esp-uid-input');
     if (uidInput && info.uid && info.uid !== 'undefined') {
