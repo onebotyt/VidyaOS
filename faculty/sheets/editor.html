@@ -1421,6 +1421,10 @@
             <input type="text" class="excel-formula-input" id="excel-formula-input"
               placeholder="Enter value, or plain formula like ut1+ut2+ut3=total" spellcheck="false" autocomplete="off"
               oninput="onFormulaBarInput(this.value)" onkeydown="onFormulaBarKeyDown(event)" style="flex:1;min-width:0;">
+            <button type="button" class="excel-tool-btn" id="btn-formula-fill-all"
+              onclick="fillActiveFormulaDown()"
+              title="Copy this cell's formula down to all student rows in 1 click"
+              style="flex-shrink:0;font-size:0.7rem;padding:3px 8px;border-radius:6px;white-space:nowrap;">Fill Down ↓</button>
             <button type="button" class="excel-tool-btn active" id="btn-formula-plain-toggle"
               onclick="togglePlainEnglishFormulaMode()"
               title="Toggle Formula Bar between Plain English and Excel syntax"
@@ -2591,6 +2595,16 @@
               style="width:100%;padding:9px 11px;font-size:0.9rem;border-radius:8px;border:1px solid var(--border-subtle);background:var(--bg-surface);color:var(--text-main);box-sizing:border-box;"
               placeholder="e.g. ut1 + ut2 + ut3 = total"
               oninput="previewEasyFormula()">
+          </div>
+          <div>
+            <div style="font-size:0.74rem;font-weight:700;color:var(--text-muted);margin-bottom:6px;">Quick Math Helpers:</div>
+            <div style="display:flex;flex-wrap:wrap;gap:6px;">
+              <button type="button" class="excel-tool-btn" style="font-size:0.74rem;padding:4px 8px;" onclick="applyEasyPreset('add')">+ Add</button>
+              <button type="button" class="excel-tool-btn" style="font-size:0.74rem;padding:4px 8px;" onclick="applyEasyPreset('average')">(A + B) / N (Average)</button>
+              <button type="button" class="excel-tool-btn" style="font-size:0.74rem;padding:4px 8px;" onclick="applyEasyPreset('best2')">Best 2 of 3</button>
+              <button type="button" class="excel-tool-btn" style="font-size:0.74rem;padding:4px 8px;" onclick="applyEasyPreset('percent')">Percentage (%)</button>
+              <button type="button" class="excel-tool-btn" style="font-size:0.74rem;padding:4px 8px;" onclick="applyEasyPreset('equals_total')">= Total</button>
+            </div>
           </div>
           <div>
             <div style="font-size:0.74rem;font-weight:700;color:var(--text-muted);margin-bottom:6px;">Click a column to insert:</div>

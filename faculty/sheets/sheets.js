@@ -6685,7 +6685,11 @@ function startInlineEditing(r, c, initialChar = null) {
   editor.style.height = `${Math.max(tdRect.height / scale, 24)}px`;
 
   const cell = getCell(sheet, r, c);
-  editor.value = initialChar !== null ? initialChar : (cell.f || (cell.raw !== undefined ? cell.raw : ''));
+  let initialVal = cell.f || (cell.raw !== undefined ? cell.raw : '');
+  if (initialChar === null && cell.f && EXCEL_WB.plainEnglishMode && typeof translateExcelFormulaToPlainEnglish === 'function') {
+    initialVal = translateExcelFormulaToPlainEnglish(cell.f, sheet, r, c) || initialVal;
+  }
+  editor.value = initialChar !== null ? initialChar : initialVal;
   editor.focus();
   editor.setSelectionRange(editor.value.length, editor.value.length);
 
@@ -8757,6 +8761,69 @@ function loadPlainFormulaIntoEditor(plainStr, colIdx) {
   if (!input) return;
   if (EXCEL_WB.activeCell) EXCEL_WB.activeCell.c = colIdx;
   input.value = plainStr;
+  previewEasyFormula();
+  input.focus();
+}
+
+function fillActiveFormulaDown() {
+  const sheet = getActiveSheet();
+  if (!sheet) return;
+  const { r, c } = EXCEL_WB.activeCell || { r: 3, c: 0 };
+  const srcCell = getCell(sheet, r, c);
+  if (!srcCell || !srcCell.f) {
+    if (typeof showStudioToast === 'function') {
+      showStudioToast('Select a cell that has a formula first, then click Fill Down.', 'warn');
+    }
+    return;
+  }
+  pushUndoState('Fill Formula Down');
+  const maxR = sheet.rowsCount || 40;
+  let filled = 0;
+  for (let rr = r + 1; rr < maxR; rr++) {
+    let hasRowData = false;
+    for (let checkC = 0; checkC <= 4; checkC++) {
+      const v = getCell(sheet, rr, checkC)?.v;
+      if (v !== '' && v !== null && v !== undefined) { hasRowData = true; break; }
+    }
+    if (!hasRowData) continue;
+    const shifted = shiftFormulaReferences(srcCell.f, rr - r, 0);
+    setCell(sheet, rr, c, { raw: shifted, f: shifted, s: { ...(srcCell.s || {}) } });
+    filled++;
+  }
+  recalculateAllSheetFormulas(true);
+  markWorkbookUnsaved();
+  if (typeof showStudioToast === 'function') {
+    showStudioToast(`Copied formula down to ${filled} student row(s)!`, 'ok');
+  }
+}
+
+function applyEasyPreset(mode) {
+  const input = document.getElementById('easy-formula-input');
+  if (!input) return;
+  let cur = input.value.trim();
+  // Strip trailing = Target if present so we can wrap cleanly
+  let suffix = '';
+  const eqIdx = cur.lastIndexOf('=');
+  if (eqIdx > 0) {
+    suffix = ' ' + cur.slice(eqIdx).trim();
+    cur = cur.slice(0, eqIdx).trim();
+  }
+
+  if (mode === 'add') {
+    input.value = cur ? `${cur} + ` : '';
+  } else if (mode === 'average') {
+    const parts = cur ? cur.split('+').map(s => s.trim()).filter(Boolean) : ['UT1', 'UT2', 'UT3'];
+    const n = Math.max(1, parts.length);
+    input.value = `(${parts.join(' + ')}) / ${n}${suffix}`;
+  } else if (mode === 'best2') {
+    const cols = cur ? cur.replace(/\s*\+\s*/g, ', ') : 'UT1, UT2, UT3';
+    input.value = `best 2 of ${cols}${suffix}`;
+  } else if (mode === 'percent') {
+    const expr = cur || 'TOTAL';
+    input.value = `percentage(${expr}, 100)${suffix}`;
+  } else if (mode === 'equals_total') {
+    input.value = cur ? `${cur} = total` : 'UT1 + UT2 + UT3 = total';
+  }
   previewEasyFormula();
   input.focus();
 }
