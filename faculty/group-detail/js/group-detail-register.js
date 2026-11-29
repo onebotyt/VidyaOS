@@ -16,6 +16,7 @@
 
   // Shared application state reference
   const getS = () => window.S || {};
+  const localIsoDate = () => new Date().toLocaleDateString('en-CA');
 
   // Safe Universal Toast Dispatcher
   function toast(msg, type = 'info') {
@@ -39,7 +40,7 @@
     registerData: null,
     gridData: null,
     currentMonth: null,
-    selectedDate: new Date().toISOString().slice(0, 10),
+    selectedDate: localIsoDate(),
     mobilePeriod: 'ALL', // 'ALL' | 1 | 2 | 3...
     mobileSearchQuery: '',
     activePopoverStudentId: null,
@@ -57,7 +58,7 @@
 
       const syncDate = ById('class-sync-date');
       if (syncDate && !syncDate.value) {
-        syncDate.value = classRegState.selectedDate || new Date().toISOString().slice(0, 10);
+        syncDate.value = classRegState.selectedDate || localIsoDate();
       }
 
       // Fetch all registers to find those linked to this group or subject
@@ -231,7 +232,7 @@
     }
     const syncDate = ById('class-sync-date');
     if (syncDate && !syncDate.value) {
-      syncDate.value = classRegState.selectedDate || new Date().toISOString().slice(0, 10);
+      syncDate.value = classRegState.selectedDate || localIsoDate();
     }
   }
 
@@ -242,7 +243,7 @@
     const tfoot = ById('class-matrix-foot');
     const grid = classRegState.gridData;
     const esc = window.escapeHtml || (s => String(s == null ? '' : s));
-    const todayStr = new Date().toISOString().slice(0, 10);
+    const todayStr = localIsoDate();
 
     if (!grid || !grid.students || !grid.students.length) {
       if (thead) thead.innerHTML = `<tr><th>Roster</th></tr>`;
@@ -688,7 +689,7 @@
     const dateDisp = ById('mobile-matrix-date-display');
     const grid = classRegState.gridData;
     const esc = window.escapeHtml || (s => String(s == null ? '' : s));
-    const targetDate = classRegState.selectedDate || ById('class-sync-date')?.value || new Date().toISOString().slice(0, 10);
+    const targetDate = classRegState.selectedDate || ById('class-sync-date')?.value || localIsoDate();
 
     if (!grid || !grid.students || !grid.students.length) {
       if (tbody) tbody.innerHTML = `<tr><td colspan="6" style="text-align:center;padding:2rem;color:var(--text-muted)">No students found in cohort roster.</td></tr>`;
@@ -1112,7 +1113,7 @@
     const regId = classRegState.registerId;
     if (!regId) return;
 
-    const targetDate = classRegState.selectedDate || ById('class-sync-date')?.value || new Date().toISOString().slice(0, 10);
+    const targetDate = classRegState.selectedDate || ById('class-sync-date')?.value || localIsoDate();
     const set = isMobile ? classRegState.selectedMobileStudents : classRegState.selectedMatrixStudents;
     const selectedStudentIds = Array.from(set);
 
@@ -1157,7 +1158,7 @@
 
   function openAddPeriodModal(customDate) {
     const reg = classRegState.registerData || {};
-    const targetDate = customDate || classRegState.selectedDate || ById('class-sync-date')?.value || new Date().toISOString().slice(0, 10);
+    const targetDate = customDate || classRegState.selectedDate || ById('class-sync-date')?.value || localIsoDate();
 
     const dateInp = ById('sess-date') || ById('new-session-date');
     if (dateInp) {
@@ -1203,7 +1204,7 @@
   }
 
   function updateModalAutoSlot(optDate) {
-    const targetDate = optDate || ById('sess-date')?.value || ById('new-session-date')?.value || classRegState.selectedDate || new Date().toISOString().slice(0, 10);
+    const targetDate = optDate || ById('sess-date')?.value || ById('new-session-date')?.value || classRegState.selectedDate || localIsoDate();
     const grid = classRegState.gridData || {};
     const finalized = grid.finalized_sessions || [];
     const daySessions = finalized.filter(s => s.session_date === targetDate);
@@ -1424,7 +1425,7 @@
   function confirmDeleteCurrentPeriod() {
     const grid = classRegState.gridData || {};
     const finalized = grid.finalized_sessions || [];
-    const dateStr = classRegState.selectedDate || ById('class-sync-date')?.value || new Date().toISOString().slice(0, 10);
+    const dateStr = classRegState.selectedDate || ById('class-sync-date')?.value || localIsoDate();
     const daySessions = finalized.filter(s => s.session_date === dateStr);
     daySessions.sort((a, b) => (a.period_number || 1) - (b.period_number || 1));
     const removableSessions = daySessions.filter(s => (s.period_number || 1) > 1 && s.id);
@@ -1489,7 +1490,7 @@
     if (!badge || !regId) return;
 
     try {
-      const syncDate = ById('class-sync-date')?.value || classRegState.selectedDate || new Date().toISOString().slice(0, 10);
+      const syncDate = ById('class-sync-date')?.value || classRegState.selectedDate || localIsoDate();
       const res = await apiFetch(`/api/v1/attendance/registers/${regId}/esp32-day-scans?date=${syncDate}`);
       if (res && res.success && res.data) {
         const isOnline = res.data.device?.is_online;
@@ -1515,7 +1516,7 @@
       toast('No register linked to this subject');
       return;
     }
-    const syncDate = ById('class-sync-date')?.value || classRegState.selectedDate || new Date().toISOString().slice(0, 10);
+    const syncDate = ById('class-sync-date')?.value || classRegState.selectedDate || localIsoDate();
     const btn = ById('btn-class-esp-sync');
     if (btn) { btn.disabled = true; btn.innerText = 'Syncing...'; }
 
@@ -1573,7 +1574,7 @@
     const regId = classRegState.registerId;
     if (!regId) return;
 
-    const date = ById('class-sync-date')?.value || classRegState.selectedDate || new Date().toISOString().slice(0, 10);
+    const date = ById('class-sync-date')?.value || classRegState.selectedDate || localIsoDate();
     const chks = Array.from(document.querySelectorAll('.esp-chk:checked'));
     const studentIds = chks.map(c => Number(c.value)).filter(Boolean);
 
@@ -1796,7 +1797,7 @@
     if (subjEl) subjEl.textContent = reg.name || grp.name || 'Class Attendance';
 
     const dateEl = ById('class-rc-date');
-    const todayStr = new Date().toISOString().slice(0, 10);
+    const todayStr = localIsoDate();
     const dateVal = classRegState.selectedDate || todayStr;
     if (dateEl) {
       dateEl.textContent = new Date(dateVal + 'T00:00:00').toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' });
@@ -2062,7 +2063,7 @@
       return;
     }
     const S = getS();
-    const dateVal = ById('class-sync-date')?.value || classRegState.selectedDate || new Date().toISOString().slice(0, 10);
+    const dateVal = ById('class-sync-date')?.value || classRegState.selectedDate || localIsoDate();
     const isLive = ById('class-rc-tab-live')?.classList.contains('active');
     const saveBtn = ById('btn-save-class-rollcall');
     const origHtml = saveBtn ? saveBtn.innerHTML : '';
@@ -2145,7 +2146,7 @@
       openModal('manage-holiday-modal');
     }
 
-    const targetDate = dateStr || classRegState.selectedDate || ById('class-sync-date')?.value || new Date().toISOString().slice(0, 10);
+    const targetDate = dateStr || classRegState.selectedDate || ById('class-sync-date')?.value || localIsoDate();
     const dateInput = ById('holiday-modal-date') || ById('holiday-modal-date-picker');
     if (dateInput) {
       dateInput.value = targetDate;
@@ -2382,7 +2383,7 @@
     // Set default day for Single Day export
     const dayInput = ById('export-day-input');
     if (dayInput && !dayInput.value) {
-      dayInput.value = new Date().toISOString().slice(0, 10);
+      dayInput.value = localIsoDate();
     }
 
     // Pre-select scope component matching active register
@@ -2543,7 +2544,7 @@
     const targetMonth = monthSelect ? monthSelect.value : (classRegState.currentMonth || new Date().toISOString().slice(0, 7));
 
     const dayInput = ById('export-day-input');
-    const targetDay = dayInput ? dayInput.value : new Date().toISOString().slice(0, 10);
+    const targetDay = dayInput ? dayInput.value : localIsoDate();
 
     const fromInput = ById('export-date-from');
     const toInput = ById('export-date-to');
