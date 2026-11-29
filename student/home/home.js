@@ -260,4 +260,97 @@
       .replace(/"/g, '&quot;')
       .replace(/'/g, '&#39;');
   }
+
+  function toggleStudentFabMenu(forceState) {
+    const menu = document.getElementById('student-fab-menu');
+    const trigger = document.getElementById('student-fab-trigger');
+    if (!menu || !trigger) return;
+    const isOpen = forceState !== undefined ? forceState : (menu.style.display === 'none' || !menu.style.display);
+    if (isOpen) {
+      menu.style.display = 'flex';
+      trigger.classList.add('is-open');
+    } else {
+      menu.style.display = 'none';
+      trigger.classList.remove('is-open');
+    }
+  }
+
+  document.addEventListener('click', (e) => {
+    const wrapper = document.getElementById('student-fab-wrapper');
+    if (wrapper && !wrapper.contains(e.target)) {
+      toggleStudentFabMenu(false);
+    }
+  });
+
+  function openStudentJoinModal() {
+    const input = document.getElementById('join-invite-code');
+    if (input) input.value = '';
+    const err = document.getElementById('join-error-msg');
+    if (err) err.style.display = 'none';
+    const modal = document.getElementById('join-group-modal');
+    if (modal) modal.style.display = 'flex';
+    setTimeout(() => input?.focus(), 150);
+  }
+
+  function closeJoinModal() {
+    const modal = document.getElementById('join-group-modal');
+    if (modal) modal.style.display = 'none';
+  }
+
+  async function handleStudentJoinSubmit(e) {
+    e.preventDefault();
+    const input = document.getElementById('join-invite-code');
+    const errBox = document.getElementById('join-error-msg');
+    const submitBtn = document.getElementById('btn-submit-join');
+
+    const code = (input?.value || '').trim().toUpperCase();
+    if (!code) {
+      if (errBox) {
+        errBox.textContent = 'Please enter an invite code';
+        errBox.style.display = 'block';
+      }
+      return;
+    }
+
+    try {
+      if (submitBtn) {
+        submitBtn.disabled = true;
+        submitBtn.textContent = 'Joining...';
+      }
+      if (errBox) errBox.style.display = 'none';
+
+      const res = await fetchApi('/teaching-groups/join', {
+        method: 'POST',
+        body: JSON.stringify({ invite_code: code })
+      });
+
+      if (res && res.success) {
+        if (typeof showToast === 'function') showToast(res.message || 'Successfully joined class!', 'success');
+        closeJoinModal();
+        const joinedId = res.data?.id || res.data?.group_id;
+        if (joinedId) {
+          window.location.href = `/student/group-detail/index.html?id=${joinedId}`;
+          return;
+        }
+        await loadHomeClasses();
+      } else {
+        throw new Error(res?.error?.message || res?.message || 'Failed to join class');
+      }
+    } catch (err) {
+      if (errBox) {
+        errBox.textContent = err.message || 'Invalid invite code or class not found';
+        errBox.style.display = 'block';
+      }
+    } finally {
+      if (submitBtn) {
+        submitBtn.disabled = false;
+        submitBtn.textContent = 'Join Class';
+      }
+    }
+  }
+
+  window.toggleStudentFabMenu = toggleStudentFabMenu;
+  window.openStudentJoinModal = openStudentJoinModal;
+  window.closeJoinModal = closeJoinModal;
+  window.handleStudentJoinSubmit = handleStudentJoinSubmit;
 })();

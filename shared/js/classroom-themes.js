@@ -133,6 +133,15 @@
     return THEME_KEYS[idSeed % THEME_KEYS.length];
   }
 
+  function resolveAssetUrl(url) {
+    if (!url || typeof url !== 'string') return url;
+    if (url.startsWith('/uploads/') && typeof window !== 'undefined' && (window.VIDYAOS_IS_NATIVE || window.VIDYAOS_IS_DESKTOP || window.VIDYAOS_FORCE_NATIVE)) {
+      const cloudBase = window.VIDYAOS_CLOUD_BACKEND || 'https://vidyaos-backend.onrender.com';
+      return cloudBase + url;
+    }
+    return url;
+  }
+
   /**
    * Returns the banner URL for a classroom group.
    * If theme_image is set, returns that URL; otherwise returns generated fallback.
@@ -141,16 +150,16 @@
     if (group && typeof group.theme_image === 'string' && group.theme_image.trim()) {
       const img = group.theme_image.trim();
       if (BANNER_POOL.includes(img)) {
-        return img;
+        return resolveAssetUrl(img);
       }
     }
     const themeKey = resolveThemeKey(group);
     const matching = BANNER_POOL.filter(b => b.includes(themeKey));
     if (matching.length > 0) {
       const idSeed = Math.abs(parseInt(group.id || 1, 10)) || 0;
-      return matching[idSeed % matching.length];
+      return resolveAssetUrl(matching[idSeed % matching.length]);
     }
-    return `/uploads/classroom-banners/theme_${themeKey}_fallback.svg`;
+    return resolveAssetUrl(`/uploads/classroom-banners/theme_${themeKey}_fallback.svg`);
   }
 
   /**
@@ -188,13 +197,14 @@
     const subTitle = group.subject_code ? `${group.subject_code} • ${group.department_name || group.department_code || 'IT'}` : (group.department_name || 'Institutional Class');
     const teacher = group.teacher_name || group.created_by_name || 'Faculty Instructor';
     const bannerUrl = getBannerUrl(group);
+    const theme = THEME_DEFS[resolveThemeKey(group)] || THEME_DEFS.general_campus;
     const linkHref = isStudent 
       ? `/student/group-detail/index.html?id=${group.id}` 
       : `/faculty/group-detail/index.html?id=${group.id}`;
     const pendingTasks = group.pending_work_count || group.pending_assignments_count || 0;
 
     return `
-      <div class="google-classroom-card" id="gc-card-${group.id}" style="background-image: linear-gradient(to right, rgba(0,0,0,0.62) 0%, rgba(0,0,0,0.28) 55%, rgba(0,0,0,0) 100%), url('${bannerUrl}');" onclick="window.location.href='${linkHref}'" role="button" tabindex="0">
+      <div class="google-classroom-card" id="gc-card-${group.id}" style="background-color: ${theme.accent}; background-image: linear-gradient(to right, rgba(0,0,0,0.62) 0%, rgba(0,0,0,0.28) 55%, rgba(0,0,0,0) 100%), url('${bannerUrl}');" onclick="window.location.href='${linkHref}'" role="button" tabindex="0">
         <!-- 3-Dot Kebab Menu in top-right -->
         <button type="button" class="gc-card-kebab-btn" onclick="event.stopPropagation(); ClassroomThemes.toggleCardMenu(event, '${group.id}')" title="Classroom Options" aria-label="Classroom Options">
           <svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor">
