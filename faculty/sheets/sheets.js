@@ -11886,12 +11886,17 @@ function autoFitSheetColumns(sheet, force = false) {
 }
 
 function saveActiveSheetData(showToast = false) {
+  if (window.__vidyaosAutoSaveTimer) {
+    clearTimeout(window.__vidyaosAutoSaveTimer);
+    window.__vidyaosAutoSaveTimer = null;
+  }
   const syncText = document.getElementById('excel-sync-text');
   if (syncText) syncText.textContent = 'Saving...';
 
   try {
     const savePayload = {
       name: EXCEL_WB.name,
+      activeSheetIndex: EXCEL_WB.activeSheetIndex || 0,
       updatedAt: new Date().toISOString(),
       sheets: EXCEL_WB.sheets
     };
@@ -11899,7 +11904,8 @@ function saveActiveSheetData(showToast = false) {
     const key = `vidyaos_excel_wb_${S.groupId || 'default'}`;
     localStorage.setItem(key, JSON.stringify(savePayload));
 
-    if (syncText) syncText.textContent = 'Saved to Local & Cloud';
+    const timeStr = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+    if (syncText) syncText.textContent = `Auto-saved at ${timeStr}`;
     if (showToast) {
       if (typeof showToastMessage === 'function') {
         showToastMessage('Spreadsheet saved successfully.', 'success');
@@ -11915,7 +11921,20 @@ function saveActiveSheetData(showToast = false) {
 
 function markWorkbookUnsaved() {
   const syncText = document.getElementById('excel-sync-text');
-  if (syncText) syncText.textContent = 'Unsaved changes...';
+  if (syncText) syncText.textContent = 'Auto-saving...';
+  if (window.__vidyaosAutoSaveTimer) clearTimeout(window.__vidyaosAutoSaveTimer);
+  window.__vidyaosAutoSaveTimer = setTimeout(() => {
+    saveActiveSheetData(false);
+  }, 1200);
+}
+
+if (typeof window !== 'undefined' && !window.__vidyaosAutoSaveUnloadBound) {
+  window.__vidyaosAutoSaveUnloadBound = true;
+  window.addEventListener('beforeunload', () => {
+    if (window.__vidyaosAutoSaveTimer) {
+      saveActiveSheetData(false);
+    }
+  });
 }
 
 function reloadGroupAcademicData() {
