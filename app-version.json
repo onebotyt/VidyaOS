@@ -1,8 +1,8 @@
 {
-  "version": "1.0.214",
-  "buildNumber": 214,
+  "version": "1.0.215",
+  "buildNumber": 215,
   "releaseDate": "2026-11-29",
   "appName": "VidyaOS",
   "apkUrl": "https://github.com/onebotyt/VidyaOS/releases/latest/download/VidyaOS.apk",
-  "releaseNotes": "Automated build 1.0.214 with instant cloud sync and mobile attendance studio."
+  "releaseNotes": "Automated build 1.0.215 with instant cloud sync and mobile attendance studio."
 }
