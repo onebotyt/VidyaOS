@@ -581,17 +581,19 @@ async function loadGroupMetadata(groupId) {
       ]);
       aScoreResults.forEach((res, idx) => {
         const byStudentId = {};
-        if (res.status === 'fulfilled' && res.value?.success && Array.isArray(res.value.data)) {
-          res.value.data.forEach(row => { if (row && row.student_id) byStudentId[row.student_id] = row; });
-        }
-        S.classroomAssignmentScores.push({ assignment: aList[idx], byStudentId });
+        const rows = (res.status === 'fulfilled' && res.value?.success)
+          ? (Array.isArray(res.value.data) ? res.value.data : (Array.isArray(res.value.data?.roster) ? res.value.data.roster : []))
+          : [];
+        rows.forEach(row => { if (row && row.student_id) byStudentId[row.student_id] = row; });
+        S.classroomAssignmentScores.push({ assignment: aList[idx], byStudentId, rows });
       });
       tScoreResults.forEach((res, idx) => {
         const byStudentId = {};
-        if (res.status === 'fulfilled' && res.value?.success && Array.isArray(res.value.data)) {
-          res.value.data.forEach(row => { if (row && row.student_id) byStudentId[row.student_id] = row; });
-        }
-        S.classroomTestScores.push({ test: tList[idx], byStudentId });
+        const rows = (res.status === 'fulfilled' && res.value?.success)
+          ? (Array.isArray(res.value.data) ? res.value.data : (Array.isArray(res.value.data?.roster) ? res.value.data.roster : []))
+          : [];
+        rows.forEach(row => { if (row && row.student_id) byStudentId[row.student_id] = row; });
+        S.classroomTestScores.push({ test: tList[idx], byStudentId, rows });
       });
     } catch (_) { }
 
@@ -6257,11 +6259,12 @@ function mergeClassroomMarksIntoWorkbook() {
         setCell(assignSheet, 1, 5 + i, { raw: aMax, v: aMax, s: { bold: true, align: 'center', bg: 'var(--bg-surface)' } });
       }
       const byId = entry.byStudentId || {};
-      (S.members || classroomStudents).forEach(stu => {
-        const sid = stu.student_id || stu.id;
-        const sc = sid ? byId[sid] : null;
+      const rowsList = Array.isArray(entry.rows) && entry.rows.length ? entry.rows : (S.members || classroomStudents);
+      rowsList.forEach(row => {
+        const sid = row.student_id || row.id;
+        const sc = (row.marks_obtained !== undefined) ? row : (sid ? byId[sid] : null);
         if (sc && !sc.is_absent && sc.marks_obtained !== null && sc.marks_obtained !== undefined && sc.marks_obtained !== '') {
-          const ar = findStudentRow(assignSheet, 2, stu);
+          const ar = findStudentRow(assignSheet, 2, row);
           setIfEmptyOrZero(assignSheet, ar, 5 + i, Number(sc.marks_obtained));
         }
       });
