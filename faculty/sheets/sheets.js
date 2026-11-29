@@ -100,7 +100,14 @@ var EXCEL_WB = window.EXCEL_WB = window.EXCEL_WB || {
   headersVisible: true,
   bannerVisible: true,
   signaturesVisible: false,
-  autoFit: true
+  autoFit: true,
+  pageLayout: {
+    orientation: 'landscape',
+    size: 'A4',
+    margins: 'narrow',
+    scale: '100',
+    printGridlines: true
+  }
 };
 
 function isPracticalCoursework(item) {
@@ -9021,7 +9028,7 @@ function generateSheetPrintableHtml(sheet) {
 
       const fontFamily = cell.s?.fontFamily ? `font-family:${cell.s.fontFamily};` : '';
 
-      rowHtml += `<td${spanAttrs} style="padding:${padding};text-align:${align};vertical-align:${vAlign};font-weight:${weight};font-style:${fontStyle};text-decoration:${textDecor};background-color:${bg};color:${color};border:0.75pt solid #475569;font-size:${fontSize};${fontFamily}line-height:${lineHeight};white-space:pre-wrap;word-break:break-word;overflow:hidden;box-sizing:border-box;">${escapeHtml(val)}</td>`;
+      rowHtml += `<td${spanAttrs} style="padding:${padding};text-align:${align};vertical-align:${vAlign};font-weight:${weight};font-style:${fontStyle};text-decoration:${textDecor};background-color:${bg};color:${color};border:${(EXCEL_WB.pageLayout && EXCEL_WB.pageLayout.printGridlines === false) ? 'none' : '0.75pt solid #475569'};font-size:${fontSize};${fontFamily}line-height:${lineHeight};white-space:pre-wrap;word-break:break-word;overflow:hidden;box-sizing:border-box;">${escapeHtml(val)}</td>`;
     }
     rowHtml += '</tr>';
 
@@ -9032,6 +9039,10 @@ function generateSheetPrintableHtml(sheet) {
     }
   }
 
+  const pl = EXCEL_WB.pageLayout || { orientation: 'landscape', size: 'A4', margins: 'narrow', scale: '100', printGridlines: true };
+  const plMarginCss = pl.margins === 'wide' ? '18mm 15mm 18mm 15mm' : pl.margins === 'normal' ? '12mm 10mm 12mm 10mm' : '6mm 5mm 6mm 5mm';
+  const plScaleZoom = pl.scale === 'fit' ? '0.88' : ((parseInt(pl.scale, 10) || 100) / 100).toString();
+
   const printHtml = `<!DOCTYPE html>
 <html>
 <head>
@@ -9040,8 +9051,8 @@ function generateSheetPrintableHtml(sheet) {
   <title>${escapeHtml(sheet.name || 'Evaluation_Sheet')} - Print</title>
   <style>
     @page {
-      size: A4 landscape;
-      margin: 6mm 5mm 6mm 5mm;
+      size: ${pl.size || 'A4'} ${pl.orientation || 'landscape'};
+      margin: ${plMarginCss};
     }
     html, body {
       font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
@@ -9051,6 +9062,9 @@ function generateSheetPrintableHtml(sheet) {
       background: #ffffff;
       -webkit-print-color-adjust: exact;
       print-color-adjust: exact;
+    }
+    .pdf-sheet-page {
+      zoom: ${plScaleZoom};
     }
     @media screen {
       body {
@@ -11085,6 +11099,60 @@ function toggleGridlines() {
     } else {
       btn.textContent = `Gridlines: ${EXCEL_WB.gridlines ? 'ON' : 'OFF'}`;
     }
+  }
+  const layoutBtn = document.getElementById('btn-layout-gridlines');
+  if (layoutBtn) layoutBtn.classList.toggle('active', Boolean(EXCEL_WB.gridlines));
+}
+
+function setPageMargins(val) {
+  EXCEL_WB.pageLayout = EXCEL_WB.pageLayout || {};
+  EXCEL_WB.pageLayout.margins = val || 'narrow';
+  if (typeof showStudioToast === 'function') showStudioToast(`Page margins set to ${EXCEL_WB.pageLayout.margins}`, 'info');
+}
+
+function setPageOrientation(val) {
+  EXCEL_WB.pageLayout = EXCEL_WB.pageLayout || {};
+  EXCEL_WB.pageLayout.orientation = val || 'landscape';
+  if (typeof showStudioToast === 'function') showStudioToast(`Page orientation set to ${EXCEL_WB.pageLayout.orientation}`, 'info');
+}
+
+function setPageSize(val) {
+  EXCEL_WB.pageLayout = EXCEL_WB.pageLayout || {};
+  EXCEL_WB.pageLayout.size = val || 'A4';
+  if (typeof showStudioToast === 'function') showStudioToast(`Paper size set to ${EXCEL_WB.pageLayout.size}`, 'info');
+}
+
+function setPageScale(val) {
+  EXCEL_WB.pageLayout = EXCEL_WB.pageLayout || {};
+  EXCEL_WB.pageLayout.scale = val || '100';
+  if (val === 'fit') {
+    if (typeof fitSheetToScreen === 'function') fitSheetToScreen(true);
+  } else {
+    const pct = parseInt(val, 10) || 100;
+    if (typeof setSheetZoom === 'function') setSheetZoom(pct / 100);
+  }
+}
+
+function togglePrintGridlines() {
+  EXCEL_WB.pageLayout = EXCEL_WB.pageLayout || {};
+  EXCEL_WB.pageLayout.printGridlines = EXCEL_WB.pageLayout.printGridlines === false;
+  const btn = document.getElementById('btn-layout-print-gridlines');
+  if (btn) btn.classList.toggle('active', EXCEL_WB.pageLayout.printGridlines);
+  if (typeof showStudioToast === 'function') {
+    showStudioToast(`Print gridlines ${EXCEL_WB.pageLayout.printGridlines ? 'enabled' : 'disabled'}`, 'info');
+  }
+}
+
+function toggleSheetHeadings() {
+  EXCEL_WB.headersVisible = !EXCEL_WB.headersVisible;
+  const table = document.getElementById('excel-grid-table');
+  if (table) {
+    table.classList.toggle('hide-sheet-headings', !EXCEL_WB.headersVisible);
+  }
+  const btn = document.getElementById('btn-layout-headings');
+  if (btn) {
+    btn.classList.toggle('active', Boolean(EXCEL_WB.headersVisible));
+    btn.textContent = `Headings: ${EXCEL_WB.headersVisible ? 'ON' : 'OFF'}`;
   }
 }
 

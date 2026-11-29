@@ -2022,6 +2022,13 @@ table.sheet-table td.excel-summary-tally-cell {
   border-color: var(--color-primary);
 }
 
+/* Hide Excel A/B/C & 1/2/3 Headings when toggled off in Page Layout */
+#excel-grid-table.hide-sheet-headings thead,
+#excel-grid-table.hide-sheet-headings .excel-row-th,
+#excel-grid-table.hide-sheet-headings .excel-corner-th {
+  display: none !important;
+}
+
 /* Print Styles for High-Fidelity PDF / Document Export */
 @media print {
   @page {
