@@ -6144,6 +6144,105 @@ function syncLinkedWorkbookSheets(forceAll = false) {
       }
     }
   }
+
+  // 4. Practicals (Cols 5..8) -> Master Evaluation (Cols 10..13)
+  const practicalSheet = EXCEL_WB.sheets.find(s => s.type === 'practicals');
+  if (evalSheet && practicalSheet && (forceAll || activeType === 'practicals')) {
+    recalculateSheetFormulas(practicalSheet);
+    const evalLookup = buildRowLookup(evalSheet, 3);
+    const maxR = practicalSheet.rowsCount || 50;
+    for (let r = 2; r < maxR; r++) {
+      const nameOrRoll = getCell(practicalSheet, r, 4)?.v || getCell(practicalSheet, r, 1)?.v;
+      if (!nameOrRoll) continue;
+      const destR = findMatchingRow(practicalSheet, r, evalLookup, r + 1);
+      for (let offset = 0; offset < 4; offset++) {
+        const val = getCell(practicalSheet, r, 5 + offset)?.v;
+        if (val === '' || val === null || val === undefined || isNaN(Number(val))) continue;
+        const destC = 10 + offset;
+        const existingCell = getCell(evalSheet, destR, destC);
+        if (!existingCell || !existingCell.f) {
+          setCell(evalSheet, destR, destC, { raw: Number(val), v: Number(val) });
+        }
+      }
+    }
+  }
+}
+
+function mergeClassroomMarksIntoWorkbook() {
+  if (!EXCEL_WB || !Array.isArray(EXCEL_WB.sheets) || EXCEL_WB.sheets.length === 0) return;
+  const classroomStudents = (S.evalData && Array.isArray(S.evalData.students) && S.evalData.students.length > 0)
+    ? S.evalData.students
+    : (S.evalData && Array.isArray(S.evalData.roster) && S.evalData.roster.length > 0)
+      ? S.evalData.roster
+      : (Array.isArray(S.members) ? S.members : []);
+  if (!classroomStudents.length) return;
+
+  const evalSheet = EXCEL_WB.sheets.find(s => s.type === 'evaluation');
+  const testsSheet = EXCEL_WB.sheets.find(s => s.type === 'tests');
+  const assignSheet = EXCEL_WB.sheets.find(s => s.type === 'assignments');
+  const practicalSheet = EXCEL_WB.sheets.find(s => s.type === 'practicals');
+
+  const findStudentRow = (sheet, startRow, stu) => {
+    if (!sheet) return null;
+    const enroll = String(stu.ubter_roll_no || stu.official_enrollment_no || stu.enrollment_no || stu.enrollment_number || '').trim();
+    const roll = String(stu.class_roll_no || '').trim();
+    const name = String(stu.full_name || stu.student_name || stu.name || '').trim().toLowerCase();
+    const maxR = sheet.rowsCount || 50;
+    for (let r = startRow; r < maxR; r++) {
+      const rEnroll = String(getCell(sheet, r, 3)?.v || '').trim();
+      const rRoll = String(getCell(sheet, r, 1)?.v || '').trim();
+      const rName = String(getCell(sheet, r, 4)?.v || '').trim().toLowerCase();
+      if (enroll && rEnroll === enroll) return r;
+      if (roll && rRoll === roll) return r;
+      if (name && rName === name) return r;
+    }
+    return null;
+  };
+
+  const setIfEmptyOrZero = (sheet, r, c, numVal) => {
+    if (!sheet || r === null || isNaN(numVal) || numVal <= 0) return;
+    const existing = getCell(sheet, r, c);
+    if (existing && existing.f) return;
+    const curNum = Number(existing?.v ?? existing?.raw ?? 0);
+    if (!existing || existing.raw === '' || existing.raw === undefined || curNum === 0) {
+      setCell(sheet, r, c, { raw: numVal, v: numVal });
+    }
+  };
+
+  classroomStudents.forEach(stu => {
+    // 1. Classroom Assignment Scores -> Assignments sheet (cols 5..9)
+    if (assignSheet && Array.isArray(stu.assignment_scores)) {
+      const ar = findStudentRow(assignSheet, 2, stu);
+      stu.assignment_scores.slice(0, 5).forEach((sc, i) => {
+        const val = (sc && typeof sc === 'object') ? Number(sc.marks ?? sc.score ?? 0) : Number(sc);
+        setIfEmptyOrZero(assignSheet, ar, 5 + i, val);
+      });
+    }
+
+    // 2. Classroom Test / Exam Scores -> Unit Tests - Consolidated (cols 5..14)
+    if (testsSheet && Array.isArray(stu.exam_scores)) {
+      const tr = findStudentRow(testsSheet, 2, stu);
+      stu.exam_scores.slice(0, 10).forEach((sc, i) => {
+        const val = (sc && typeof sc === 'object') ? Number(sc.marks ?? sc.score ?? 0) : Number(sc);
+        setIfEmptyOrZero(testsSheet, tr, 5 + i, val);
+      });
+    }
+
+    // 3. Classroom Attendance % -> Master Evaluation (cols 7, 12) & Practicals (col 7)
+    const attPct = Number(stu.attendance_percentage ?? stu.attendance_pct ?? 0);
+    if (attPct > 0) {
+      const attOutOf5 = Math.round((attPct / 100) * 5 * 10) / 10;
+      if (evalSheet) {
+        const er = findStudentRow(evalSheet, 3, stu);
+        setIfEmptyOrZero(evalSheet, er, 7, attOutOf5);
+        setIfEmptyOrZero(evalSheet, er, 12, attOutOf5);
+      }
+      if (practicalSheet) {
+        const pr = findStudentRow(practicalSheet, 2, stu);
+        setIfEmptyOrZero(practicalSheet, pr, 7, attOutOf5);
+      }
+    }
+  });
 }
 
 function recalculateAllSheetFormulas(updateDom = true) {
@@ -11239,6 +11338,9 @@ function hydrateAcademicSheetsFromGroup(forceRefresh = false) {
                 autoFitSheetColumns(s, true);
               }
             });
+            if (typeof mergeClassroomMarksIntoWorkbook === 'function') {
+              mergeClassroomMarksIntoWorkbook();
+            }
             syncLinkedWorkbookSheets(true);
             recalculateAllSheetFormulas(false);
             renderSheetTabs();
