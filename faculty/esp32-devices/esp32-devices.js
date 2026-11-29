@@ -1308,18 +1308,28 @@ function renderRecentScans(scans = []) {
     feed.innerHTML = `<div style="text-align:center; padding:1.25rem; color:var(--text-muted); font-size:0.82rem;">No recent biometric scans recorded yet today.</div>`;
     return;
   }
-  feed.innerHTML = scans.slice(0, 6).map(s => `
+  feed.innerHTML = scans.slice(0, 6).map(s => {
+    let payloadSlot = 0;
+    try {
+      const p = typeof s.payload_json === 'string' ? JSON.parse(s.payload_json) : (s.payload_json || {});
+      payloadSlot = Number(p.slot_id || p.finger_id || 0);
+    } catch (_) {}
+    const studentName = s.full_name || s.student_name || 'Student';
+    const slotNum = s.finger_id || s.slot_id || payloadSlot || 0;
+    const scanTs = s.scanned_at || s.scan_time;
+    return `
     <div class="esp-feed-item">
       <div>
-        <div style="font-weight:700; color:var(--text-main); font-size:0.86rem;">${escHtml(s.full_name || 'Student')} <span style="font-size:0.75rem; color:var(--color-primary); font-family:var(--font-family-mono);">#${s.class_roll_no || '—'}</span></div>
-        <div style="font-size:0.72rem; color:var(--text-muted); margin-top:2px;">Slot #${s.finger_id || 0} • ${escHtml(s.device_name || 'ESP32')}</div>
+        <div style="font-weight:700; color:var(--text-main); font-size:0.86rem;">${escHtml(studentName)} <span style="font-size:0.75rem; color:var(--color-primary); font-family:var(--font-family-mono);">#${s.class_roll_no || '—'}</span></div>
+        <div style="font-size:0.72rem; color:var(--text-muted); margin-top:2px;">Slot #${slotNum} • ${escHtml(s.device_name || 'ESP32')}</div>
       </div>
       <div style="text-align:right;">
         <span class="esp-status-pill online">VERIFIED</span>
-        <div style="font-size:0.72rem; color:var(--text-muted); margin-top:2px;">${s.scanned_at ? new Date(s.scanned_at).toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit' }) : 'Just now'}</div>
+        <div style="font-size:0.72rem; color:var(--text-muted); margin-top:2px;">${scanTs ? new Date(scanTs).toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit' }) : 'Just now'}</div>
       </div>
     </div>
-  `).join('');
+  `;
+  }).join('');
 }
 
 function renderCommandQueue(commands = []) {
@@ -2154,12 +2164,12 @@ async function triggerScanNearbyWifi(forceRescan = false) {
           leds: [true, false, false],
           isClock: false
         });
-      } else if (attempts >= 15) {
+      } else if (attempts >= 30) {
         clearInterval(wifiScanPollingTimer);
         stopScanningAnimation();
         renderScannedWifiList([]);
       }
-    }, 1200);
+    }, 1500);
   } catch (err) {
     stopScanningAnimation();
     if (list) list.innerHTML = `<div style="text-align:center; padding:1.5rem; color:var(--status-absent);">Error scanning networks.</div>`;
