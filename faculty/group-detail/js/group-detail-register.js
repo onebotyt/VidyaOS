@@ -437,7 +437,7 @@
       const m = Number(s.total_attended || 0) + Number(s.total_absent || 0);
       return m > mx ? m : mx;
     }, 0);
-    const markedSessionCols = flatCols.filter(col =>
+    const markedSessionCols = matrixCols.filter(col =>
       grid.students.some(s => {
         const mk = (col.session_key && s.attendance_marks?.[col.session_key]) ||
                    (col.col_key && s.attendance_marks?.[col.col_key]) ||
