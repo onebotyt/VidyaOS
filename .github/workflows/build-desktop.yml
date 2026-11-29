@@ -122,6 +122,8 @@ jobs:
             [ -n "$DEB_FILE" ] && cp "$DEB_FILE" release-assets/VidyaOS.deb
           fi
           if [ -n "$(ls -A release-assets 2>/dev/null)" ]; then
+            APP_VER=$(node -p "require('./src-tauri/tauri.conf.json').package.version")
+            gh release download "desktop-v$APP_VER" -p "latest.json" -D release-assets 2>/dev/null || true
             gh release view desktop-latest >/dev/null 2>&1 || gh release create desktop-latest --title "VidyaOS Desktop (Latest)" --notes "Direct 1-click installers for Windows (.exe / .msi) and Linux (.AppImage / .deb)." || true
             gh release upload desktop-latest release-assets/* --clobber
           fi
