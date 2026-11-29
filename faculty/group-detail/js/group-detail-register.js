@@ -2659,6 +2659,7 @@
   window.triggerClassEspDaySync = triggerClassEspDaySync;
   window.toggleAllEspCheckboxes = toggleAllEspCheckboxes;
   window.submitEspConfirmation = submitEspConfirmation;
+  window.submitClassEspConfirmation = submitEspConfirmation;
   window.openRemarkMenu = openRemarkMenu;
   window.closeRemarkMenu = closeRemarkMenu;
   window.applyStudentStatusChange = applyStudentStatusChange;

@@ -2262,15 +2262,21 @@ async function submitConnectScannedWifi(e) {
   }
 }
 
-function openAddWifiModal() {
+function openAddWifiModal(asFallback = false) {
   if (!selectedDeviceId) {
     showToast('Please select an active ESP32 terminal first.', 'error');
     return;
   }
   document.getElementById('manual-wifi-ssid').value = '';
   document.getElementById('manual-wifi-password').value = '';
-  document.getElementById('manual-wifi-is-default').checked = false;
-  document.getElementById('manual-wifi-switch-now').checked = true;
+  document.getElementById('manual-wifi-is-default').checked = !asFallback;
+  const fbChk = document.getElementById('manual-wifi-is-fallback');
+  const fbGroup = document.getElementById('manual-wifi-fallback-timeout-group');
+  const fbTimeout = document.getElementById('manual-wifi-fallback-timeout');
+  if (fbChk) fbChk.checked = Boolean(asFallback);
+  if (fbGroup) fbGroup.style.display = asFallback ? 'block' : 'none';
+  if (fbTimeout) fbTimeout.value = fbTimeout.value || '10';
+  document.getElementById('manual-wifi-switch-now').checked = !asFallback;
   const modal = document.getElementById('add-wifi-modal');
   if (modal) {
     modal.classList.add('open');
@@ -2293,6 +2299,8 @@ async function submitAddWifiManual(e) {
   const ssid = document.getElementById('manual-wifi-ssid').value.trim();
   const password = document.getElementById('manual-wifi-password').value.trim();
   const is_default = document.getElementById('manual-wifi-is-default').checked;
+  const is_fallback = Boolean(document.getElementById('manual-wifi-is-fallback')?.checked);
+  const fallback_timeout_sec = Math.max(5, Math.min(120, parseInt(document.getElementById('manual-wifi-fallback-timeout')?.value, 10) || 10));
   const switch_now = document.getElementById('manual-wifi-switch-now').checked;
 
   if (!ssid) {
@@ -2303,11 +2311,17 @@ async function submitAddWifiManual(e) {
   try {
     const res = await fetchApi(`/devices/hod/${selectedDeviceId}/wifi`, {
       method: 'POST',
-      body: JSON.stringify({ ssid, password, is_default })
+      body: JSON.stringify({ ssid, password, is_default: is_fallback ? false : is_default })
     });
 
     if (res && res.success) {
-      if (switch_now) {
+      if (is_fallback) {
+        await fetchApi(`/devices/hod/${selectedDeviceId}/wifi/fallback`, {
+          method: 'POST',
+          body: JSON.stringify({ ssid, password, fallback_timeout_sec })
+        });
+        showToast(`Fallback Wi-Fi "${ssid}" (${fallback_timeout_sec}s timeout) queued to ESP32!`, 'success');
+      } else if (switch_now) {
         await fetchApi(`/devices/hod/${selectedDeviceId}/wifi/switch`, {
           method: 'POST',
           body: JSON.stringify({ ssid, password, is_default })

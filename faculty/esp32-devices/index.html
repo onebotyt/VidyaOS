@@ -329,7 +329,8 @@
                   </span>
                   <span style="display:inline-flex; gap:0.25rem;" onclick="event.preventDefault(); event.stopPropagation();">
                     <button type="button" class="btn btn-secondary btn-xs" id="btn-scan-wifi" onclick="triggerScanNearbyWifi()" title="Scan nearby Wi-Fi">Scan</button>
-                    <button type="button" class="btn btn-primary btn-xs" id="btn-add-wifi-manual" onclick="openAddWifiModal()" title="Add Wi-Fi manually">+ Add</button>
+                    <button type="button" class="btn btn-primary btn-xs" id="btn-add-wifi-manual" onclick="openAddWifiModal(false)" title="Add Wi-Fi manually">+ Add</button>
+                    <button type="button" class="btn btn-secondary btn-xs" id="btn-add-fallback-wifi" onclick="openAddWifiModal(true)" title="Configure Fallback Wi-Fi & Timeout">+ Fallback</button>
                     <button type="button" class="btn btn-secondary btn-xs" id="btn-fallback-wifi" onclick="triggerWifiFallback()" title="Switch to default Wi-Fi">Default</button>
                     <button type="button" class="btn btn-secondary btn-xs" id="btn-open-as608-slots" onclick="openAs608SlotManagerModal()" style="display:none;" aria-hidden="true">Memory Slots</button>
                     <button type="button" class="btn btn-outline-danger btn-xs" id="btn-reset-wifi" onclick="triggerWifiReset()" title="Reset Wi-Fi">Reset</button>
@@ -603,9 +604,18 @@
         </div>
         <div style="display:flex; flex-direction:column; gap:0.35rem; margin-bottom:0.85rem;">
           <label style="display:flex; align-items:center; gap:0.5rem; font-size:0.8rem; font-weight:600; cursor:pointer;">
-            <input type="checkbox" id="manual-wifi-is-default" checked>
+            <input type="checkbox" id="manual-wifi-is-default" checked onchange="if(this.checked){document.getElementById('manual-wifi-is-fallback').checked=false;document.getElementById('manual-wifi-fallback-timeout-group').style.display='none';}">
             <span>Set as primary default Wi-Fi</span>
           </label>
+          <label style="display:flex; align-items:center; gap:0.5rem; font-size:0.8rem; font-weight:600; cursor:pointer;">
+            <input type="checkbox" id="manual-wifi-is-fallback" onchange="if(this.checked){document.getElementById('manual-wifi-is-default').checked=false;document.getElementById('manual-wifi-switch-now').checked=false;}document.getElementById('manual-wifi-fallback-timeout-group').style.display=this.checked?'block':'none';">
+            <span>Set as Fallback Wi-Fi (auto-connect if primary fails)</span>
+          </label>
+          <div id="manual-wifi-fallback-timeout-group" class="form-group" style="display:none; margin-top:0.35rem; margin-bottom:0.25rem; padding:0.55rem; background:var(--bg-body); border:1px solid var(--border-color); border-radius:var(--radius-sm);">
+            <label class="form-label" style="font-size:0.78rem; margin-bottom:0.25rem;">Try Fallback Wi-Fi After (Seconds)</label>
+            <input type="number" id="manual-wifi-fallback-timeout" class="form-control" min="5" max="120" value="10" placeholder="10">
+            <div style="font-size:0.72rem; color:var(--text-muted); margin-top:0.2rem;">Wait time on Primary Wi-Fi before switching to Fallback (5–120s).</div>
+          </div>
           <label style="display:flex; align-items:center; gap:0.5rem; font-size:0.8rem; font-weight:600; cursor:pointer;">
             <input type="checkbox" id="manual-wifi-switch-now" checked>
             <span>Connect machine immediately</span>
