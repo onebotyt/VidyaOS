@@ -1423,9 +1423,10 @@ function openRegisterDeviceModal() {
 
   // Pre-fill suggested UID & Name for fast onboarding
   const uidInput = document.getElementById('esp-uid-input');
-  if (uidInput && !uidInput.value) {
+  if (uidInput && (!uidInput.value || uidInput.value === 'undefined')) {
     const nextNum = (espOverviewData?.devices?.length || 0) + 1;
-    const deptCode = espOverviewData?.department?.code || 'IT';
+    const rawCode = espOverviewData?.department?.code;
+    const deptCode = (rawCode && rawCode !== 'undefined') ? rawCode : 'IT';
     uidInput.value = `ESP32-${deptCode}-LAB-${String(nextNum).padStart(2, '0')}`;
   }
   const nameInput = document.getElementById('esp-name-input');
@@ -1613,7 +1614,11 @@ async function detectViaWebSerial() {
     const info = await sendWebSerialCommand(port, 'VIDYAOS_IDENTIFY', 'VIDYAOS_INFO:', 4500);
 
     const uidInput = document.getElementById('esp-uid-input');
-    if (uidInput && info.uid) uidInput.value = info.uid;
+    if (uidInput && info.uid && info.uid !== 'undefined') {
+      uidInput.value = info.uid;
+    } else if (uidInput && (!uidInput.value || uidInput.value === 'undefined')) {
+      uidInput.value = 'ESP32-IT-LAB-01';
+    }
 
     const nameInput = document.getElementById('esp-name-input');
     if (nameInput && !nameInput.value.trim()) {
