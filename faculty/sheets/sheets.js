@@ -6214,6 +6214,9 @@ function renderExcelGrid(rebuildStructure = true) {
     // 2. Row Numbers & Cells
     let bodyHtml = '';
     for (let r = 0; r < rows; r++) {
+      if (sheet.type === 'assignments' && r === 2 && !getCell(sheet, 2, 11)?.v && sheet.rowHeights[2] > 26) {
+        sheet.rowHeights[2] = 24;
+      }
       const h = sheet.rowHeights[r] || 25;
       bodyHtml += `<tr style="height:${h}px;" data-row="${r}">`;
       bodyHtml += `
@@ -11490,7 +11493,7 @@ function hydrateAcademicSheetsFromGroup(forceRefresh = false) {
   assignSheet.merges.push({ s: { r: 1, c: 0 }, e: { r: 1, c: 4 } });
 
   const assignDetailsText = '';
-  setCell(assignSheet, 2, 11, { raw: assignDetailsText, v: assignDetailsText, s: { align: 'left', wrap: true } });
+  setCell(assignSheet, 2, 11, { raw: assignDetailsText, v: assignDetailsText, s: { align: 'left' } });
 
   students.forEach((stu, idx) => {
     const r = idx + 2;
