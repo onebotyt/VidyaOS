@@ -569,6 +569,32 @@ async function loadGroupMetadata(groupId) {
       }
     }
 
+    // 4b. Fetch classroom assignment & test scores so graded marks + max_marks sync into sheets automatically
+    S.classroomAssignmentScores = [];
+    S.classroomTestScores = [];
+    try {
+      const aList = Array.isArray(S.assignments) ? S.assignments.slice(0, 5) : [];
+      const tList = Array.isArray(S.tests) ? S.tests.slice(0, 10) : [];
+      const [aScoreResults, tScoreResults] = await Promise.all([
+        Promise.allSettled(aList.map(a => apiFetch(`/teaching-groups/${groupId}/assignments/${a.id}/scores`))),
+        Promise.allSettled(tList.map(t => apiFetch(`/teaching-groups/${groupId}/tests/${t.id}/scores`)))
+      ]);
+      aScoreResults.forEach((res, idx) => {
+        const byStudentId = {};
+        if (res.status === 'fulfilled' && res.value?.success && Array.isArray(res.value.data)) {
+          res.value.data.forEach(row => { if (row && row.student_id) byStudentId[row.student_id] = row; });
+        }
+        S.classroomAssignmentScores.push({ assignment: aList[idx], byStudentId });
+      });
+      tScoreResults.forEach((res, idx) => {
+        const byStudentId = {};
+        if (res.status === 'fulfilled' && res.value?.success && Array.isArray(res.value.data)) {
+          res.value.data.forEach(row => { if (row && row.student_id) byStudentId[row.student_id] = row; });
+        }
+        S.classroomTestScores.push({ test: tList[idx], byStudentId });
+      });
+    } catch (_) { }
+
     renderGroupSwitcherOptions();
     renderSheetSelectorDropdownOptions();
     renderSubsheetControls();
@@ -6209,6 +6235,59 @@ function mergeClassroomMarksIntoWorkbook() {
     }
   };
 
+  // A. Sync Classroom Assignments (max_marks + graded scores) -> Assignments sheet
+  if (assignSheet && Array.isArray(S.classroomAssignmentScores) && S.classroomAssignmentScores.length > 0) {
+    S.classroomAssignmentScores.slice(0, 5).forEach((entry, i) => {
+      const aMax = Number(entry.assignment?.max_marks ?? entry.assignment?.total_marks ?? 0);
+      if (aMax > 0) {
+        setCell(assignSheet, 1, 5 + i, { raw: aMax, v: aMax, s: { bold: true, align: 'center', bg: 'var(--bg-surface)' } });
+      }
+      const byId = entry.byStudentId || {};
+      (S.members || classroomStudents).forEach(stu => {
+        const sid = stu.student_id || stu.id;
+        const sc = sid ? byId[sid] : null;
+        if (sc && !sc.is_absent && sc.marks_obtained !== null && sc.marks_obtained !== undefined && sc.marks_obtained !== '') {
+          const ar = findStudentRow(assignSheet, 2, stu);
+          setIfEmptyOrZero(assignSheet, ar, 5 + i, Number(sc.marks_obtained));
+        }
+      });
+    });
+    // Update Assignment Total max marks on Row 2 (col 10) from average of active classroom assignment max marks
+    const activeAMax = S.classroomAssignmentScores.map(e => Number(e.assignment?.max_marks ?? e.assignment?.total_marks ?? 0)).filter(n => n > 0);
+    if (activeAMax.length > 0) {
+      const avgMax = Math.round((activeAMax.reduce((a, b) => a + b, 0) / activeAMax.length) * 10) / 10;
+      setCell(assignSheet, 1, 10, { raw: avgMax, v: avgMax, s: { bold: true, align: 'center', bg: 'var(--bg-surface)' } });
+    }
+  }
+
+  // B. Sync Classroom Tests (max_marks + graded scores) -> Unit Tests - Consolidated & single-test sheets
+  const singleTestSheets = EXCEL_WB.sheets.filter(s => s.type === 'single-test');
+  if (testsSheet && Array.isArray(S.classroomTestScores) && S.classroomTestScores.length > 0) {
+    S.classroomTestScores.slice(0, 10).forEach((entry, i) => {
+      const tMax = Number(entry.test?.max_marks ?? entry.test?.total_marks ?? 0);
+      if (tMax > 0) {
+        setCell(testsSheet, 1, 5 + i, { raw: tMax, v: tMax, s: { bold: true, align: 'center', bg: 'var(--bg-surface)' } });
+      }
+      const byId = entry.byStudentId || {};
+      const matchingSingle = singleTestSheets.find(s => Number(s.testNumber) === (i + 1) || (entry.test?.id && s.testId == entry.test.id));
+      (S.members || classroomStudents).forEach(stu => {
+        const sid = stu.student_id || stu.id;
+        const sc = sid ? byId[sid] : null;
+        if (sc && !sc.is_absent && sc.marks_obtained !== null && sc.marks_obtained !== undefined && sc.marks_obtained !== '') {
+          const val = Number(sc.marks_obtained);
+          const tr = findStudentRow(testsSheet, 2, stu);
+          setIfEmptyOrZero(testsSheet, tr, 5 + i, val);
+          if (matchingSingle && Array.isArray(sc.question_scores)) {
+            const sr = findStudentRow(matchingSingle, 2, stu);
+            sc.question_scores.slice(0, 4).forEach((qVal, qIdx) => {
+              setIfEmptyOrZero(matchingSingle, sr, 5 + qIdx, Number(qVal));
+            });
+          }
+        }
+      });
+    });
+  }
+
   classroomStudents.forEach(stu => {
     // 1. Classroom Assignment Scores -> Assignments sheet (cols 5..9)
     if (assignSheet && Array.isArray(stu.assignment_scores)) {
@@ -11603,7 +11682,10 @@ function hydrateAcademicSheetsFromGroup(forceRefresh = false) {
     setCell(testSheet, 0, c, { raw: h, v: h, s: { bold: true, align: 'center', bg: 'var(--table-th-bg)' } });
   });
 
-  const testMarks = ['Unit Test No. -->', '', '', '', '', 20, 20, 20, 20, 20, 20, 20, 20, 20, 20, 10];
+  const testMarks = ['Unit Test No. -->', '', '', '', '',
+    ...[0, 1, 2, 3, 4, 5, 6, 7, 8, 9].map(i => Number(S.tests?.[i]?.max_marks || 20)),
+    10
+  ];
   testMarks.forEach((m, c) => {
     setCell(testSheet, 1, c, { raw: m, v: m, s: { bold: true, align: 'center', bg: 'var(--bg-surface)' } });
   });
@@ -11947,7 +12029,10 @@ function hydrateAcademicSheetsFromGroup(forceRefresh = false) {
     setCell(assignSheet, 0, c, { raw: h, v: h, s: { bold: true, align: 'center', bg: 'var(--table-th-bg)', wrap: true } });
   });
 
-  const assignMarks = ['Assignment No. -->', '', '', '', '', 10, 10, 10, 10, 10, 10, 'Continuous Assessment Coursework'];
+  const assignMarks = ['Assignment No. -->', '', '', '', '',
+    ...[0, 1, 2, 3, 4].map(i => Number(S.assignments?.[i]?.max_marks || 10)),
+    10, 'Continuous Assessment Coursework'
+  ];
   assignMarks.forEach((m, c) => {
     setCell(assignSheet, 1, c, { raw: m, v: m, s: { bold: true, align: 'center', bg: 'var(--bg-surface)' } });
   });
@@ -12074,6 +12159,11 @@ function hydrateAcademicSheetsFromGroup(forceRefresh = false) {
   });
 
   EXCEL_WB.sheets.push(practicalSheet);
+
+  if (typeof mergeClassroomMarksIntoWorkbook === 'function') {
+    mergeClassroomMarksIntoWorkbook();
+  }
+  syncLinkedWorkbookSheets(true);
 
   EXCEL_WB.sheets.forEach(s => {
     recalculateSheetFormulas(s);
