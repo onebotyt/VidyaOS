@@ -7433,16 +7433,70 @@ function clearSelectedCellContents() {
 /* ══════════════════════════════════════════════════════════════
    ROW & COLUMN OPERATIONS
    ══════════════════════════════════════════════════════════════ */
-function adjustFormulaOnInsertCol(formulaStr, targetCol) {
+function adjustFormulaOnInsertCol(formulaStr, targetCol, cellCol = null) {
   if (!formulaStr || typeof formulaStr !== 'string' || !formulaStr.startsWith('=')) return formulaStr;
-  return formulaStr.replace(/(\$?)([A-Za-z]+)(\$?)([0-9]+)/g, (match, colLock, colLetters, rowLock, rowNum) => {
+
+  // 1. Expand ranges like F4:I4 when a column is inserted inside them or right before a Total column
+  let updated = formulaStr.replace(/(\$?)([A-Za-z]+)(\$?)([0-9]+):(\$?)([A-Za-z]+)(\$?)([0-9]+)/g,
+    (match, c1Lck, c1L, r1Lck, r1, c2Lck, c2L, r2Lck, r2) => {
+      let c1 = letterToCol(c1L);
+      let c2 = letterToCol(c2L);
+      const minC = Math.min(c1, c2);
+      const maxC = Math.max(c1, c2);
+      const insertedInsideOrBeforeTotal = (targetCol > minC && targetCol <= maxC) ||
+        (targetCol === maxC + 1 && cellCol !== null && cellCol > targetCol);
+
+      if (!c1Lck && c1 >= targetCol) c1 += 1;
+      if (!c2Lck) {
+        if (c2 >= targetCol || insertedInsideOrBeforeTotal) c2 += 1;
+      }
+      return `${c1Lck}${colToLetter(c1)}${r1Lck}${r1}:${c2Lck}${colToLetter(c2)}${r2Lck}${r2}`;
+    }
+  );
+
+  // 2. Shift single cell refs (skipping ranges already handled above via a temporary placeholder)
+  const rangePlaceholders = [];
+  updated = updated.replace(/(\$?[A-Za-z]+\$?[0-9]+:\$?[A-Za-z]+\$?[0-9]+)/g, (m) => {
+    const idx = rangePlaceholders.length;
+    rangePlaceholders.push(m);
+    return `__RNG_${idx}__`;
+  });
+
+  const singleRefs = [];
+  updated = updated.replace(/(\$?)([A-Za-z]+)(\$?)([0-9]+)/g, (match, colLock, colLetters, rowLock, rowNum) => {
     let c = letterToCol(colLetters);
+    const origC = c;
     const r = parseInt(rowNum, 10);
     if (!colLock && c >= targetCol) {
       c += 1;
     }
-    return (colLock ? '$' : '') + colToLetter(c) + (rowLock ? '$' : '') + r;
+    const newRef = (colLock ? '$' : '') + colToLetter(c) + (rowLock ? '$' : '') + r;
+    singleRefs.push({ origC, newC: c, r, newRef });
+    return newRef;
   });
+
+  // 3. If this is an addition formula (e.g. =F4+G4+H4+I4) and the new column was inserted
+  //    between referenced columns or immediately before the Total column, auto-include it!
+  if (singleRefs.length >= 2 && updated.includes('+') && !updated.includes(':')) {
+    const origCols = singleRefs.map(x => x.origC);
+    const minOrig = Math.min(...origCols);
+    const maxOrig = Math.max(...origCols);
+    const sameRow = singleRefs.every(x => x.r === singleRefs[0].r);
+    const insertedBetweenOrBeforeTotal = (targetCol > minOrig && targetCol <= maxOrig) ||
+      (targetCol === maxOrig + 1 && cellCol !== null && cellCol > targetCol);
+
+    if (sameRow && insertedBetweenOrBeforeTotal) {
+      const rowNum = singleRefs[0].r;
+      const newColRef = `${colToLetter(targetCol)}${rowNum}`;
+      const prevRef = `${colToLetter(targetCol - 1)}${rowNum}`;
+      if (!updated.includes(newColRef) && updated.includes(prevRef)) {
+        updated = updated.replace(prevRef, `${prevRef}+${newColRef}`);
+      }
+    }
+  }
+
+  updated = updated.replace(/__RNG_(\d+)__/g, (_, idx) => rangePlaceholders[Number(idx)]);
+  return updated;
 }
 
 function adjustFormulaOnDeleteCol(formulaStr, targetCol) {
@@ -7460,9 +7514,35 @@ function adjustFormulaOnDeleteCol(formulaStr, targetCol) {
   });
 }
 
-function adjustFormulaOnInsertRow(formulaStr, targetRow) {
+function adjustFormulaOnInsertRow(formulaStr, targetRow, cellRow = null) {
   if (!formulaStr || typeof formulaStr !== 'string' || !formulaStr.startsWith('=')) return formulaStr;
-  return formulaStr.replace(/(\$?)([A-Za-z]+)(\$?)([0-9]+)/g, (match, colLock, colLetters, rowLock, rowNum) => {
+
+  // 1. Expand vertical ranges like F4:F10 when a row is inserted inside them or right before a summary row
+  let updated = formulaStr.replace(/(\$?)([A-Za-z]+)(\$?)([0-9]+):(\$?)([A-Za-z]+)(\$?)([0-9]+)/g,
+    (match, c1Lck, c1L, r1Lck, r1S, c2Lck, c2L, r2Lck, r2S) => {
+      let r1 = parseInt(r1S, 10) - 1;
+      let r2 = parseInt(r2S, 10) - 1;
+      const minR = Math.min(r1, r2);
+      const maxR = Math.max(r1, r2);
+      const insertedInsideOrBeforeSummary = (targetRow > minR && targetRow <= maxR) ||
+        (targetRow === maxR + 1 && cellRow !== null && cellRow > targetRow);
+
+      if (!r1Lck && r1 >= targetRow) r1 += 1;
+      if (!r2Lck) {
+        if (r2 >= targetRow || insertedInsideOrBeforeSummary) r2 += 1;
+      }
+      return `${c1Lck}${c1L}${r1Lck}${r1 + 1}:${c2Lck}${c2L}${r2Lck}${r2 + 1}`;
+    }
+  );
+
+  const rangePlaceholders = [];
+  updated = updated.replace(/(\$?[A-Za-z]+\$?[0-9]+:\$?[A-Za-z]+\$?[0-9]+)/g, (m) => {
+    const idx = rangePlaceholders.length;
+    rangePlaceholders.push(m);
+    return `__RNG_${idx}__`;
+  });
+
+  updated = updated.replace(/(\$?)([A-Za-z]+)(\$?)([0-9]+)/g, (match, colLock, colLetters, rowLock, rowNum) => {
     const c = letterToCol(colLetters);
     let r = parseInt(rowNum, 10) - 1; // 0-based
     if (!rowLock && r >= targetRow) {
@@ -7470,6 +7550,9 @@ function adjustFormulaOnInsertRow(formulaStr, targetRow) {
     }
     return (colLock ? '$' : '') + colToLetter(c) + (rowLock ? '$' : '') + (r + 1);
   });
+
+  updated = updated.replace(/__RNG_(\d+)__/g, (_, idx) => rangePlaceholders[Number(idx)]);
+  return updated;
 }
 
 function adjustFormulaOnDeleteRow(formulaStr, targetRow) {
@@ -7506,10 +7589,21 @@ function insertRowAtActive(above = true) {
     }
   }
 
-  // 2. Adjust formula references
-  for (const cell of Object.values(newCells)) {
+  // 2. Adjust formula references (expanding vertical ranges & copying row formulas if inside data)
+  for (const [key, cell] of Object.entries(newCells)) {
     if (cell.f && typeof cell.f === 'string') {
-      cell.f = adjustFormulaOnInsertRow(cell.f, targetRow);
+      const cellR = Number(key.split(',')[0]);
+      cell.f = adjustFormulaOnInsertRow(cell.f, targetRow, cellR);
+    }
+  }
+  if (targetRow > 3) {
+    const maxC = sheet.colsCount || 26;
+    for (let c = 0; c < maxC; c++) {
+      const above = newCells[`${targetRow - 1},${c}`];
+      if (above && above.f && typeof above.f === 'string' && !newCells[`${targetRow},${c}`]) {
+        const shiftedF = shiftFormulaReferences(above.f, 1, 0);
+        newCells[`${targetRow},${c}`] = { raw: shiftedF, f: shiftedF, v: '', s: { ...(above.s || {}) } };
+      }
     }
   }
 
@@ -7673,10 +7767,11 @@ function insertColAtActive(left = true) {
     }
   }
 
-  // 2. Adjust formula references
-  for (const cell of Object.values(newCells)) {
+  // 2. Adjust formula references (auto-expanding ranges & + chains when inserted before Total)
+  for (const [key, cell] of Object.entries(newCells)) {
     if (cell.f && typeof cell.f === 'string') {
-      cell.f = adjustFormulaOnInsertCol(cell.f, targetCol);
+      const cellC = Number(key.split(',')[1]);
+      cell.f = adjustFormulaOnInsertCol(cell.f, targetCol, cellC);
     }
   }
 
@@ -8556,11 +8651,15 @@ function translateExcelFormulaToPlainEnglish(formulaStr, sheet, rowIdx, colIdx) 
     return getColShortHeader(headerCols, letterToCol(cL));
   });
 
-  // 3. Simplify common Excel function patterns to Plain English
+  // 3. Simplify common Excel function patterns to normal human math
   body = body
     .replace(/^\(?\s*SUM\(([^)]+)\)\s*-\s*MIN\(([^)]+)\)\s*\)?$/i, (_, a) => `best 2 of ${a}`)
     .replace(/\bSUM\(([^)]+)\)/gi, (_, args) => args.split(',').map(s => s.trim()).join(' + '))
-    .replace(/\bAVERAGE\(([^)]+)\)/gi, (_, args) => `avg(${args})`)
+    .replace(/\bAVERAGE\(([^)]+)\)/gi, (_, args) => {
+      const parts = args.split(',').map(s => s.trim()).filter(Boolean);
+      if (parts.length <= 1) return parts[0] || '';
+      return `(${parts.join(' + ')}) / ${parts.length}`;
+    })
     .replace(/\bROUND\(\s*(.+?)\s*,\s*\d+\s*\)/gi, (_, inner) => inner)
     .replace(/\s*\+\s*/g, ' + ')
     .replace(/\s*-\s*/g, ' - ')
