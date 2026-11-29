@@ -1021,6 +1021,12 @@
                       </span>
                       <span class="excel-btn-label">Plain English</span>
                     </button>
+                    <button type="button" class="excel-action-btn-large" id="btn-formula-help-ribbon"
+                      onclick="openFormulaHelpModal()"
+                      title="Beginner-friendly Plain Formula Guide &amp; Examples">
+                      <span class="excel-icon" style="font-weight:900;font-size:1.05rem;color:var(--color-primary);">?</span>
+                      <span class="excel-btn-label">Help Guide</span>
+                    </button>
                     <button type="button" class="excel-action-btn-large" onclick="openInsertFunctionModal()"
                       title="Browse Function Library">
                       <span class="excel-icon"
@@ -1421,6 +1427,10 @@
             <input type="text" class="excel-formula-input" id="excel-formula-input"
               placeholder="Enter value, or plain formula like ut1+ut2+ut3=total" spellcheck="false" autocomplete="off"
               oninput="onFormulaBarInput(this.value)" onkeydown="onFormulaBarKeyDown(event)" style="flex:1;min-width:0;">
+            <button type="button" class="excel-tool-btn" id="btn-formula-help"
+              onclick="openFormulaHelpModal()"
+              title="Plain Formula Help &amp; Examples"
+              style="flex-shrink:0;font-size:0.72rem;font-weight:800;padding:3px 8px;border-radius:6px;white-space:nowrap;">? Help</button>
             <button type="button" class="excel-tool-btn" id="btn-formula-fill-all"
               onclick="fillActiveFormulaDown()"
               title="Copy this cell's formula down to all student rows in 1 click"
@@ -2615,6 +2625,62 @@
           <button type="button" class="excel-tool-btn" onclick="closeEasyFormulaModal()">Cancel</button>
           <button type="button" class="excel-tool-btn" id="btn-easy-apply-row" onclick="applyEasyFormula(false)">Apply to Current Row</button>
           <button type="button" class="excel-tool-btn active" id="btn-easy-apply-all" onclick="applyEasyFormula(true)">Apply to All Rows</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Floating Plain-Formula Autocomplete Suggestions (Excel-style) -->
+    <div id="plain-formula-suggest-popup" role="listbox"
+      style="display:none;position:fixed;z-index:99999;min-width:260px;max-width:440px;max-height:220px;overflow-y:auto;background:var(--bg-card, var(--bg-surface));border:1px solid var(--border-color);border-radius:10px;box-shadow:0 12px 28px rgba(0,0,0,0.18);padding:4px;"></div>
+
+    <!-- ══════════════════════════════════════════════════════════════
+       MODAL: PLAIN FORMULA HELP GUIDE
+       ══════════════════════════════════════════════════════════════ -->
+    <div class="studio-modal-backdrop" id="modal-formula-help"
+      onclick="if (event.target === this) closeFormulaHelpModal()">
+      <div class="studio-modal-card" style="max-width: 620px; width: 94%;">
+        <div class="studio-modal-header">
+          <div style="display:flex;align-items:center;gap:0.45rem;">
+            <span style="font-weight:900;font-size:1.05rem;color:var(--color-primary);">?</span>
+            <h3 style="margin:0;font-size:1.02rem;font-weight:800;color:var(--text-main);">Plain Formula Help Guide</h3>
+          </div>
+          <button type="button" class="btn btn-secondary btn-sm" onclick="closeFormulaHelpModal()" data-icon="close"
+            aria-label="Close"></button>
+        </div>
+        <div class="studio-modal-body" style="padding:16px;display:flex;flex-direction:column;gap:10px;max-height:70vh;overflow-y:auto;">
+          <p style="margin:0;font-size:0.84rem;color:var(--text-muted);line-height:1.45;">
+            You don't need to remember Excel cell letters like <code>=SUM(F4:I4)</code>. Just type column names in normal math — as you type <code>UT1+</code>, smart suggestions will pop up automatically!
+          </p>
+          <div style="display:grid;gap:8px;">
+            <div style="padding:10px 12px;border-radius:8px;border:1px solid var(--border-subtle);background:var(--bg-surface);">
+              <div style="font-weight:700;font-size:0.84rem;color:var(--text-main);">1. Add Marks Together</div>
+              <div style="font-size:0.78rem;color:var(--text-muted);margin-top:2px;">Type <code>ut1 + ut2 + ut3</code> or <code>ut1 + ut2 + ut3 = total</code> in any row.</div>
+            </div>
+            <div style="padding:10px 12px;border-radius:8px;border:1px solid var(--border-subtle);background:var(--bg-surface);">
+              <div style="font-weight:700;font-size:0.84rem;color:var(--text-main);">2. Calculate Average (Normal Math)</div>
+              <div style="font-size:0.78rem;color:var(--text-muted);margin-top:2px;">Type <code>(UT1 + UT2 + UT3) / 3</code> or <code>(Assignment + Attendance) / 2</code>.</div>
+            </div>
+            <div style="padding:10px 12px;border-radius:8px;border:1px solid var(--border-subtle);background:var(--bg-surface);">
+              <div style="font-weight:700;font-size:0.84rem;color:var(--text-main);">3. Best 2 of 3 / Percentage</div>
+              <div style="font-size:0.78rem;color:var(--text-muted);margin-top:2px;">Type <code>best 2 of UT1, UT2, UT3</code> or <code>percentage(TOTAL, 60)</code>.</div>
+            </div>
+            <div style="padding:10px 12px;border-radius:8px;border:1px solid var(--border-subtle);background:var(--bg-surface);">
+              <div style="font-weight:700;font-size:0.84rem;color:var(--text-main);">4. Smart Autocomplete &amp; Fill Down</div>
+              <div style="font-size:0.78rem;color:var(--text-muted);margin-top:2px;">
+                Press <code>Tab</code> (or click a suggestion) to insert the next column before Total. Click <strong>Fill Down ↓</strong> on the Formula Bar to copy to all students in 1 click.
+              </div>
+            </div>
+            <div style="padding:10px 12px;border-radius:8px;border:1px solid var(--border-subtle);background:var(--bg-surface);">
+              <div style="font-weight:700;font-size:0.84rem;color:var(--text-main);">5. Adding New Columns &amp; Exporting to Excel</div>
+              <div style="font-size:0.78rem;color:var(--text-muted);margin-top:2px;">
+                Inserting a column before <code>TOTAL</code> automatically includes it in the formula. Exporting <code>.XLSX</code> converts everything to native Excel formulas.
+              </div>
+            </div>
+          </div>
+        </div>
+        <div class="studio-modal-footer" style="display:flex;justify-content:flex-end;gap:8px;padding:12px 16px;border-top:1px solid var(--border-subtle);">
+          <button type="button" class="excel-tool-btn" onclick="closeFormulaHelpModal()">Close</button>
+          <button type="button" class="excel-tool-btn active" onclick="closeFormulaHelpModal(); openEasyFormulaModal();">Open Easy Formula</button>
         </div>
       </div>
     </div>

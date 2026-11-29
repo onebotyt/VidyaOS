@@ -6698,6 +6698,20 @@ function startInlineEditing(r, c, initialChar = null) {
 
   const modeEl = document.getElementById('excel-status-mode');
   if (modeEl) modeEl.textContent = 'EDIT';
+
+  if (!editor.dataset.suggestBound) {
+    editor.dataset.suggestBound = '1';
+    editor.addEventListener('input', () => {
+      if (typeof updatePlainFormulaSuggestions === 'function') {
+        updatePlainFormulaSuggestions(editor.value, editor);
+      }
+    });
+    editor.addEventListener('keydown', (e) => {
+      if (typeof handleFormulaSuggestKeyDown === 'function' && handleFormulaSuggestKeyDown(e, editor)) {
+        return;
+      }
+    });
+  }
 }
 
 function commitInlineEditor() {
@@ -6720,6 +6734,7 @@ function commitInlineEditor() {
 
   editor.style.display = 'none';
   EXCEL_WB.isEditing = false;
+  if (typeof hidePlainFormulaSuggestions === 'function') hidePlainFormulaSuggestions();
   const modeElReady = document.getElementById('excel-status-mode');
   if (modeElReady) modeElReady.textContent = 'READY';
   markWorkbookUnsaved();
@@ -6744,6 +6759,10 @@ function onFormulaBarInput(val) {
   // wait for Enter (acceptFormulaInput) so partial typing never corrupts cell.f into #CIRCULAR!.
   if ((existing && existing.f) || EXCEL_WB.plainEnglishMode || str.trim().startsWith('=') || /[+\-*/]/.test(str)) {
     EXCEL_WB.formulaBarDirty = true;
+    const fInput = document.getElementById('excel-formula-input');
+    if (fInput && typeof updatePlainFormulaSuggestions === 'function') {
+      updatePlainFormulaSuggestions(str, fInput);
+    }
     return;
   }
   setCell(sheet, r, c, val);
@@ -6753,11 +6772,17 @@ function onFormulaBarInput(val) {
 }
 
 function onFormulaBarKeyDown(e) {
+  const fInput = document.getElementById('excel-formula-input');
+  if (fInput && typeof handleFormulaSuggestKeyDown === 'function' && handleFormulaSuggestKeyDown(e, fInput)) {
+    return;
+  }
   if (e.key === 'Enter') {
     e.preventDefault();
+    if (typeof hidePlainFormulaSuggestions === 'function') hidePlainFormulaSuggestions();
     acceptFormulaInput();
   } else if (e.key === 'Escape') {
     e.preventDefault();
+    if (typeof hidePlainFormulaSuggestions === 'function') hidePlainFormulaSuggestions();
     cancelFormulaInput();
   }
 }
@@ -8798,6 +8823,8 @@ function loadPlainFormulaIntoEditor(plainStr, colIdx) {
   input.focus();
 }
 
+
+
 function fillActiveFormulaDown() {
   const sheet = getActiveSheet();
   if (!sheet) return;
@@ -8861,6 +8888,223 @@ function applyEasyPreset(mode) {
   input.focus();
 }
 
+/* ══════════════════════════════════════════════════════════════
+   FORMULA HELP MODAL & EXCEL-STYLE LIVE PLAIN-FORMULA SUGGESTIONS
+   ══════════════════════════════════════════════════════════════ */
+function openFormulaHelpModal() {
+  openModal('modal-formula-help');
+}
+
+function closeFormulaHelpModal() {
+  closeModal('modal-formula-help');
+}
+
+let PLAIN_SUGGEST_STATE = {
+  items: [],
+  activeIndex: -1,
+  explicitNav: false,
+  targetInput: null,
+  replaceStart: 0
+};
+
+function hidePlainFormulaSuggestions() {
+  const popup = document.getElementById('plain-formula-suggest-popup');
+  if (popup) popup.style.display = 'none';
+  PLAIN_SUGGEST_STATE.items = [];
+  PLAIN_SUGGEST_STATE.activeIndex = -1;
+  PLAIN_SUGGEST_STATE.explicitNav = false;
+}
+
+function getPlainFormulaSuggestions(val, sheet, activeCol) {
+  const str = String(val || '');
+  const trimmed = str.trim();
+  if (!trimmed || !sheet) return null;
+
+  // Trigger suggestions when user types =, +, -, *, /, (, or a partial word after an operator
+  const isFormulaLike = trimmed.startsWith('=') || /[+\-*/,()]/.test(trimmed);
+  if (!isFormulaLike && trimmed.length < 2) return null;
+
+  const headers = buildSheetHeaderAliases(sheet);
+  if (headers.length === 0) return null;
+
+  // Columns strictly before the cell where user is typing (e.g. before TOTAL)
+  const colsBeforeTarget = headers.filter(h => h.col < activeCol && !/^(sr\.?\s*no|roll\s*no|reg\.?\s*no|ubter|student\s*name)/i.test(h.label));
+  const candidatePool = colsBeforeTarget.length > 0 ? colsBeforeTarget : headers;
+
+  // Find last delimiter (+, -, *, /, (, ,, =)
+  const match = str.match(/^(.*[+\-*/(,=]\s*)([^+\-*/(,=]*)$/);
+  const prefix = match ? match[1] : '';
+  const partial = (match ? match[2] : str).trim().toLowerCase();
+  const replaceStart = prefix.length;
+
+  const suggestions = [];
+
+  // 1. If user just typed an operator like "ut1+" (partial is empty after +)
+  if (match && /[+]$/.test(prefix.trim()) && partial === '') {
+    // Detect last referenced column before '+'
+    const beforePlus = prefix.replace(/\+\s*$/, '').trim();
+    const lastTokenMatch = beforePlus.match(/([A-Za-z0-9_ ()]+)$/);
+    const lastColIdx = lastTokenMatch ? resolveHeaderColumn(lastTokenMatch[1].trim(), headers, activeCol) : null;
+
+    if (lastColIdx !== null) {
+      // Suggest the immediate next column before activeCol (e.g. UT1+ -> UT2)
+      const nextCol = candidatePool.find(h => h.col > lastColIdx && h.col < activeCol);
+      if (nextCol) {
+        const nextName = getColShortHeader(headers, nextCol.col);
+        suggestions.push({
+          label: `${nextName} +`,
+          hint: `Next column (${colToLetter(nextCol.col)})`,
+          insertText: `${nextName} + `
+        });
+
+        // Also offer completing all remaining columns before activeCol (e.g. UT2 + UT3)
+        const remaining = candidatePool.filter(h => h.col > lastColIdx && h.col < activeCol);
+        if (remaining.length >= 2) {
+          const chain = remaining.map(h => getColShortHeader(headers, h.col)).join(' + ');
+          suggestions.push({
+            label: chain,
+            hint: 'Complete remaining columns before Total',
+            insertText: chain
+          });
+        }
+      }
+    }
+
+    // Add all other columns before activeCol
+    candidatePool.forEach(h => {
+      const name = getColShortHeader(headers, h.col);
+      if (!suggestions.some(s => s.insertText.trim() === name || s.label === `${name} +`)) {
+        suggestions.push({
+          label: name,
+          hint: `Column ${colToLetter(h.col)}`,
+          insertText: name
+        });
+      }
+    });
+  } else {
+    // 2. Partial match against column headers + smart helpers
+    candidatePool.forEach(h => {
+      const name = getColShortHeader(headers, h.col);
+      if (!partial || name.toLowerCase().includes(partial) || h.label.toLowerCase().includes(partial)) {
+        suggestions.push({
+          label: name,
+          hint: `Column ${colToLetter(h.col)}`,
+          insertText: name
+        });
+      }
+    });
+
+    const helpers = [
+      { label: 'best 2 of ', hint: 'Keep highest 2 marks', insertText: 'best 2 of ' },
+      { label: 'percentage(TOTAL, 100)', hint: 'Convert marks to %', insertText: 'percentage(TOTAL, 100)' }
+    ];
+    helpers.forEach(hp => {
+      if (!partial || hp.label.toLowerCase().includes(partial)) {
+        suggestions.push(hp);
+      }
+    });
+  }
+
+  if (suggestions.length === 0) return null;
+  return { suggestions: suggestions.slice(0, 7), replaceStart };
+}
+
+function updatePlainFormulaSuggestions(val, inputEl) {
+  const popup = document.getElementById('plain-formula-suggest-popup');
+  const sheet = getActiveSheet();
+  if (!popup || !inputEl || !sheet) return;
+
+  const activeCol = EXCEL_WB.activeCell?.c ?? 0;
+  const res = getPlainFormulaSuggestions(val, sheet, activeCol);
+  if (!res || res.suggestions.length === 0) {
+    hidePlainFormulaSuggestions();
+    return;
+  }
+
+  PLAIN_SUGGEST_STATE.items = res.suggestions;
+  PLAIN_SUGGEST_STATE.activeIndex = 0;
+  PLAIN_SUGGEST_STATE.explicitNav = false;
+  PLAIN_SUGGEST_STATE.targetInput = inputEl;
+  PLAIN_SUGGEST_STATE.replaceStart = res.replaceStart;
+
+  const rect = inputEl.getBoundingClientRect();
+  popup.style.left = `${Math.max(8, Math.min(rect.left, window.innerWidth - 290))}px`;
+  popup.style.top = `${Math.min(rect.bottom + 4, window.innerHeight - 230)}px`;
+  popup.style.display = 'block';
+
+  renderPlainFormulaSuggestPopup();
+}
+
+function renderPlainFormulaSuggestPopup() {
+  const popup = document.getElementById('plain-formula-suggest-popup');
+  if (!popup) return;
+  popup.innerHTML = PLAIN_SUGGEST_STATE.items.map((item, idx) => {
+    const isActive = idx === PLAIN_SUGGEST_STATE.activeIndex;
+    return `
+      <button type="button" role="option" aria-selected="${isActive}"
+        onmousedown="event.preventDefault(); acceptPlainFormulaSuggestion(${idx});"
+        style="width:100%;display:flex;align-items:center;justify-content:space-between;gap:10px;padding:6px 10px;border:none;border-radius:6px;cursor:pointer;text-align:left;background:${isActive ? 'var(--color-primary-soft, var(--bg-surface-hover))' : 'transparent'};color:var(--text-main);">
+        <span style="font-weight:700;font-size:0.82rem;color:${isActive ? 'var(--color-primary)' : 'var(--text-main)'};">${escapeHtml(item.label)}</span>
+        <span style="font-size:0.72rem;color:var(--text-muted);white-space:nowrap;">${escapeHtml(item.hint)}</span>
+      </button>
+    `;
+  }).join('') + `<div style="padding:3px 10px;font-size:0.68rem;color:var(--text-muted);border-top:1px solid var(--border-subtle);margin-top:2px;">Press <strong>Tab</strong> to insert • <strong>Enter</strong> to apply</div>`;
+}
+
+function acceptPlainFormulaSuggestion(idx) {
+  const item = PLAIN_SUGGEST_STATE.items[idx];
+  const inputEl = PLAIN_SUGGEST_STATE.targetInput;
+  if (!item || !inputEl) return;
+
+  const cur = inputEl.value || '';
+  const before = cur.slice(0, PLAIN_SUGGEST_STATE.replaceStart);
+  inputEl.value = before + item.insertText;
+  inputEl.focus();
+  const len = inputEl.value.length;
+  if (typeof inputEl.setSelectionRange === 'function') {
+    inputEl.setSelectionRange(len, len);
+  }
+  EXCEL_WB.formulaBarDirty = true;
+  updatePlainFormulaSuggestions(inputEl.value, inputEl);
+}
+
+function handleFormulaSuggestKeyDown(e, inputEl) {
+  const popup = document.getElementById('plain-formula-suggest-popup');
+  if (!popup || popup.style.display === 'none' || PLAIN_SUGGEST_STATE.items.length === 0) {
+    return false;
+  }
+  if (e.key === 'ArrowDown') {
+    e.preventDefault();
+    PLAIN_SUGGEST_STATE.activeIndex = (PLAIN_SUGGEST_STATE.activeIndex + 1) % PLAIN_SUGGEST_STATE.items.length;
+    PLAIN_SUGGEST_STATE.explicitNav = true;
+    renderPlainFormulaSuggestPopup();
+    return true;
+  }
+  if (e.key === 'ArrowUp') {
+    e.preventDefault();
+    PLAIN_SUGGEST_STATE.activeIndex = (PLAIN_SUGGEST_STATE.activeIndex - 1 + PLAIN_SUGGEST_STATE.items.length) % PLAIN_SUGGEST_STATE.items.length;
+    PLAIN_SUGGEST_STATE.explicitNav = true;
+    renderPlainFormulaSuggestPopup();
+    return true;
+  }
+  if (e.key === 'Tab') {
+    e.preventDefault();
+    const idx = Math.max(0, PLAIN_SUGGEST_STATE.activeIndex);
+    acceptPlainFormulaSuggestion(idx);
+    return true;
+  }
+  if (e.key === 'Enter' && PLAIN_SUGGEST_STATE.explicitNav) {
+    e.preventDefault();
+    acceptPlainFormulaSuggestion(Math.max(0, PLAIN_SUGGEST_STATE.activeIndex));
+    return true;
+  }
+  if (e.key === 'Escape') {
+    hidePlainFormulaSuggestions();
+    return false;
+  }
+  return false;
+}
+
 function closeEasyFormulaModal() {
   closeModal('modal-easy-formula');
 }
@@ -8873,6 +9117,8 @@ function insertEasyFormulaToken(token) {
   previewEasyFormula();
   input.focus();
 }
+
+
 
 function previewEasyFormula() {
   const input = document.getElementById('easy-formula-input');
