@@ -6695,10 +6695,15 @@ function commitInlineEditor() {
   if (!editor || !sheet) return;
 
   const { r, c } = EXCEL_WB.activeCell;
-  const val = editor.value;
+  const rawVal = editor.value;
 
   pushUndoState('Edit Cell');
-  setCell(sheet, r, c, val);
+  const translated = typeof applyNaturalFormulaIfMatched === 'function'
+    ? applyNaturalFormulaIfMatched(rawVal, sheet, r, c)
+    : null;
+  if (!translated) {
+    setCell(sheet, r, c, rawVal);
+  }
   recalculateAllSheetFormulas(true);
 
   editor.style.display = 'none';
@@ -6739,8 +6744,17 @@ function onFormulaBarKeyDown(e) {
 
 function acceptFormulaInput() {
   const formulaInput = document.getElementById('excel-formula-input');
-  if (formulaInput) {
-    onFormulaBarInput(formulaInput.value);
+  const sheet = getActiveSheet();
+  if (formulaInput && sheet) {
+    const { r, c } = EXCEL_WB.activeCell;
+    const translated = typeof applyNaturalFormulaIfMatched === 'function'
+      ? applyNaturalFormulaIfMatched(formulaInput.value, sheet, r, c)
+      : null;
+    if (translated) {
+      formulaInput.value = translated.formula;
+    } else {
+      onFormulaBarInput(formulaInput.value);
+    }
   }
   recalculateAllSheetFormulas(true);
 }
@@ -8334,6 +8348,271 @@ function openInsertFunctionModal() {
 
 function closeInsertFunctionModal() {
   closeModal('modal-insert-function');
+}
+
+/* ══════════════════════════════════════════════════════════════
+   NON-TECHNICAL NATURAL FORMULA TRANSLATOR (e.g. ut1+ut2+ut3=total)
+   ══════════════════════════════════════════════════════════════ */
+function buildSheetHeaderAliases(sheet) {
+  const cols = [];
+  if (!sheet) return cols;
+  const maxC = Math.max(sheet.colsCount || 16, 16);
+  const scanRows = Math.min(4, sheet.rowsCount || 4);
+
+  for (let c = 0; c < maxC; c++) {
+    let bestLabel = '';
+    for (let r = scanRows - 1; r >= 0; r--) {
+      const cell = getCell(sheet, r, c);
+      const txt = String(cell?.v ?? cell?.raw ?? '').replace(/\s+/g, ' ').trim();
+      if (!txt || !isNaN(Number(txt)) || txt.startsWith('=')) continue;
+      if (/^marks\s*--?>?$/i.test(txt)) continue;
+      bestLabel = txt;
+      break;
+    }
+    if (!bestLabel) continue;
+
+    const aliasSet = new Set();
+    const lower = bestLabel.toLowerCase();
+    const noParen = lower.replace(/\([^)]*\)/g, '').replace(/\s+/g, ' ').trim();
+    const compact = noParen.replace(/[^a-z0-9]/g, '');
+    const fullCompact = lower.replace(/[^a-z0-9]/g, '');
+
+    if (lower.length >= 2) aliasSet.add(lower);
+    if (noParen.length >= 2) aliasSet.add(noParen);
+    if (compact.length >= 2) aliasSet.add(compact);
+    if (fullCompact.length >= 2) aliasSet.add(fullCompact);
+
+    // Useful short aliases for common academic columns
+    if (noParen.includes('/')) {
+      noParen.split('/').forEach(part => {
+        const p = part.trim();
+        if (p.length >= 3) aliasSet.add(p);
+      });
+    }
+
+    cols.push({
+      col: c,
+      label: bestLabel,
+      aliases: Array.from(aliasSet)
+    });
+  }
+  return cols;
+}
+
+function resolveHeaderColumn(nameToken, headerCols, preferNearCol) {
+  const norm = String(nameToken || '').toLowerCase().replace(/\s+/g, ' ').trim();
+  const compact = norm.replace(/[^a-z0-9]/g, '');
+  if (!norm && !compact) return null;
+
+  const matches = headerCols.filter(h =>
+    h.aliases.includes(norm) || (compact && h.aliases.includes(compact))
+  );
+  if (matches.length === 0) return null;
+  if (matches.length === 1) return matches[0].col;
+
+  // Prefer closest column to the left of preferNearCol (e.g. Theory TOTAL vs Practical TOTAL)
+  const leftMatches = matches.filter(m => m.col <= preferNearCol);
+  if (leftMatches.length > 0) {
+    return leftMatches.sort((a, b) => (preferNearCol - a.col) - (preferNearCol - b.col))[0].col;
+  }
+  return matches.sort((a, b) => Math.abs(a.col - preferNearCol) - Math.abs(b.col - preferNearCol))[0].col;
+}
+
+function translateNaturalFormula(rawInput, sheet, rowIdx, colIdx) {
+  if (!rawInput || typeof rawInput !== 'string' || !sheet) return null;
+  let text = rawInput.trim();
+  if (!text) return null;
+
+  const headerCols = buildSheetHeaderAliases(sheet);
+  if (headerCols.length === 0) return null;
+
+  let targetCol = colIdx;
+  let expr = text;
+
+  // 1. Check trailing assignment: "ut1 + ut2 + ut3 = total"
+  if (!expr.startsWith('=')) {
+    const eqIdx = expr.lastIndexOf('=');
+    if (eqIdx > 0) {
+      const lhs = expr.slice(0, eqIdx).trim();
+      const rhs = expr.slice(eqIdx + 1).trim();
+      const prevChar = expr[eqIdx - 1];
+      if (prevChar !== '>' && prevChar !== '<' && prevChar !== '!' && rhs) {
+        const resolvedTarget = resolveHeaderColumn(rhs, headerCols, colIdx);
+        if (resolvedTarget !== null) {
+          targetCol = resolvedTarget;
+          expr = lhs;
+        }
+      }
+    }
+  } else {
+    expr = expr.slice(1).trim();
+  }
+
+  // Must look like a formula/expression (not plain text like a student name)
+  const hasOperatorOrFn = /[+\-*/]/.test(expr) ||
+    /\b(sum|avg|average|min|max|best\s*\d*|total\s+of|average\s+of|percentage|percent)\b/i.test(expr);
+  if (!hasOperatorOrFn) return null;
+
+  // 2. Natural English phrase normalization
+  expr = expr
+    .replace(/\btotal\s+of\s+([^\n]+)/gi, (_, args) => `SUM(${args})`)
+    .replace(/\baverage\s+of\s+([^\n]+)/gi, (_, args) => `AVERAGE(${args})`)
+    .replace(/\bavg\s*\(/gi, 'AVERAGE(')
+    .replace(/\bbest\s*2\s*(?:of\s*)?\(([^)]+)\)/gi, (_, args) => `(SUM(${args})-MIN(${args}))`)
+    .replace(/\bbest\s*2\s+of\s+([^\n]+)/gi, (_, args) => `(SUM(${args})-MIN(${args}))`)
+    .replace(/\b(?:percentage|percent)\s*\(\s*([^,]+)\s*,\s*([^)]+)\s*\)/gi, (_, num, den) => `ROUND(((${num})/(${den}))*100,2)`);
+
+  // 3. Replace column aliases with Excel cell references for rowIdx
+  const excelRow = rowIdx + 1;
+  const aliasPairs = [];
+  headerCols.forEach(h => {
+    h.aliases.forEach(a => {
+      if (a.length >= 2) aliasPairs.push({ alias: a, col: h.col });
+    });
+  });
+  // Longest aliases first so "grand total" matches before "total"
+  aliasPairs.sort((a, b) => b.alias.length - a.alias.length);
+
+  const reservedWords = new Set(['sum', 'average', 'count', 'counta', 'min', 'max', 'if', 'round', 'today', 'and', 'or', 'not']);
+  let matchedCount = 0;
+  const usedCols = [];
+
+  // Tokenize by replacing matched aliases with placeholders so later shorter aliases don't re-match cell refs
+  const placeholders = [];
+  for (const pair of aliasPairs) {
+    if (reservedWords.has(pair.alias)) continue;
+    const escaped = pair.alias.replace(/[.*+?^${}()|[\]\\]/g, '\\$&').replace(/\s+/g, '\\s+');
+    const re = new RegExp(`(^|[^A-Za-z0-9_$])(${escaped})(?=$|[^A-Za-z0-9_$])`, 'gi');
+    expr = expr.replace(re, (full, prefix) => {
+      const resolvedCol = resolveHeaderColumn(pair.alias, headerCols, targetCol);
+      const cIdx = resolvedCol !== null ? resolvedCol : pair.col;
+      usedCols.push(cIdx);
+      const tokenIdx = placeholders.length;
+      placeholders.push(`${colToLetter(cIdx)}${excelRow}`);
+      matchedCount++;
+      return `${prefix}__CELL_${tokenIdx}__`;
+    });
+  }
+
+  if (matchedCount === 0) return null;
+
+  expr = expr.replace(/__CELL_(\d+)__/g, (_, idx) => placeholders[Number(idx)]);
+  const finalFormula = '=' + expr.replace(/\s+/g, '');
+
+  return {
+    formula: finalFormula,
+    targetRow: rowIdx,
+    targetCol,
+    usedCols
+  };
+}
+
+function applyNaturalFormulaIfMatched(rawInput, sheet, r, c) {
+  const res = translateNaturalFormula(rawInput, sheet, r, c);
+  if (!res) return null;
+  setCell(sheet, res.targetRow, res.targetCol, res.formula);
+  if (typeof showStudioToast === 'function') {
+    showStudioToast(`Translated "${rawInput.trim()}" → ${res.formula}`, 'ok');
+  }
+  return res;
+}
+
+function openEasyFormulaModal() {
+  const sheet = getActiveSheet();
+  if (!sheet) return;
+  const r = Math.max(3, EXCEL_WB.activeCell?.r ?? 3);
+  const rowNumEl = document.getElementById('easy-formula-row-num');
+  if (rowNumEl) rowNumEl.textContent = String(r + 1);
+
+  const chipsEl = document.getElementById('easy-formula-col-chips');
+  if (chipsEl) {
+    const headers = buildSheetHeaderAliases(sheet);
+    chipsEl.innerHTML = headers.map(h => `
+      <button type="button" class="excel-tool-btn" style="font-size:0.75rem;padding:4px 8px;"
+        onclick="insertEasyFormulaToken('${h.label.replace(/'/g, "\\'")}')">${h.label}</button>
+    `).join('');
+  }
+  const input = document.getElementById('easy-formula-input');
+  if (input) input.value = '';
+  previewEasyFormula();
+  openModal('modal-easy-formula');
+  setTimeout(() => input?.focus(), 60);
+}
+
+function closeEasyFormulaModal() {
+  closeModal('modal-easy-formula');
+}
+
+function insertEasyFormulaToken(token) {
+  const input = document.getElementById('easy-formula-input');
+  if (!input) return;
+  const cur = input.value.trim();
+  input.value = cur ? `${cur} + ${token}` : token;
+  previewEasyFormula();
+  input.focus();
+}
+
+function previewEasyFormula() {
+  const input = document.getElementById('easy-formula-input');
+  const preview = document.getElementById('easy-formula-preview');
+  const sheet = getActiveSheet();
+  if (!input || !preview || !sheet) return;
+
+  const r = Math.max(3, EXCEL_WB.activeCell?.r ?? 3);
+  const c = EXCEL_WB.activeCell?.c ?? 0;
+  const res = translateNaturalFormula(input.value, sheet, r, c);
+  if (res) {
+    preview.textContent = `${res.formula}  →  Target: ${colToLetter(res.targetCol)}${r + 1}`;
+  } else if (input.value.trim()) {
+    preview.textContent = 'Include column names and an operator (+, -, *, /, sum, avg, best 2 of)…';
+  } else {
+    preview.textContent = 'Type an expression above to preview…';
+  }
+}
+
+function applyEasyFormula(fillAllRows) {
+  const input = document.getElementById('easy-formula-input');
+  const sheet = getActiveSheet();
+  if (!input || !sheet) return;
+
+  const startR = Math.max(3, EXCEL_WB.activeCell?.r ?? 3);
+  const c = EXCEL_WB.activeCell?.c ?? 0;
+  const firstRes = translateNaturalFormula(input.value, sheet, startR, c);
+  if (!firstRes) {
+    if (typeof showStudioToast === 'function') showStudioToast('Could not match any column names in that formula.', 'warn');
+    return;
+  }
+
+  pushUndoState('Easy Formula');
+  let appliedCount = 0;
+
+  if (!fillAllRows) {
+    setCell(sheet, startR, firstRes.targetCol, firstRes.formula);
+    appliedCount = 1;
+  } else {
+    const maxR = sheet.rowsCount || 40;
+    for (let r = 3; r < maxR; r++) {
+      // Apply to rows that have student data (any non-empty cell in cols 0..4 or referenced cols)
+      let hasRowData = false;
+      for (let checkC = 0; checkC <= 4; checkC++) {
+        const v = getCell(sheet, r, checkC)?.v;
+        if (v !== '' && v !== null && v !== undefined) { hasRowData = true; break; }
+      }
+      if (!hasRowData) continue;
+      const rowRes = translateNaturalFormula(input.value, sheet, r, c);
+      if (rowRes) {
+        setCell(sheet, r, rowRes.targetCol, rowRes.formula);
+        appliedCount++;
+      }
+    }
+  }
+
+  recalculateAllSheetFormulas(true);
+  markWorkbookUnsaved();
+  closeEasyFormulaModal();
+  if (typeof showStudioToast === 'function') {
+    showStudioToast(`Applied ${firstRes.formula} to ${appliedCount} row(s)!`, 'ok');
+  }
 }
 
 function filterFormulaFunctionsList(query) {
