@@ -6138,12 +6138,19 @@ function syncLinkedWorkbookSheets(forceAll = false) {
   // 2. Unit Tests - Consolidated -> Master Evaluation (Col 6: UTs Total)
   if (evalSheet && testsSheet && (forceAll || activeType === 'single-test' || activeType === 'tests')) {
     recalculateSheetFormulas(testsSheet);
+    let testTotalCol = 15;
+    for (let cc = 5; cc < (testsSheet.colsCount || 16); cc++) {
+      if (String(getCell(testsSheet, 0, cc)?.v || '').toLowerCase().includes('final total')) {
+        testTotalCol = cc;
+        break;
+      }
+    }
     const evalLookup = buildRowLookup(evalSheet, 3);
     const maxR = testsSheet.rowsCount || 50;
     for (let r = 2; r < maxR; r++) {
       const nameOrRoll = getCell(testsSheet, r, 4)?.v || getCell(testsSheet, r, 1)?.v;
       if (!nameOrRoll) continue;
-      const utTotal = getCell(testsSheet, r, 15)?.v;
+      const utTotal = getCell(testsSheet, r, testTotalCol)?.v;
       if (utTotal === '' || utTotal === null || utTotal === undefined || isNaN(Number(utTotal))) continue;
       const destR = findMatchingRow(testsSheet, r, evalLookup, r + 1);
       const existingCell = getCell(evalSheet, destR, 6);
@@ -6156,12 +6163,19 @@ function syncLinkedWorkbookSheets(forceAll = false) {
   // 3. Assignments -> Master Evaluation (Col 5: Assignment (10))
   if (evalSheet && assignSheet && (forceAll || activeType === 'assignments')) {
     recalculateSheetFormulas(assignSheet);
+    let assignTotalCol = 10;
+    for (let cc = 5; cc < (assignSheet.colsCount || 12); cc++) {
+      if (String(getCell(assignSheet, 0, cc)?.v || '').toLowerCase().includes('total')) {
+        assignTotalCol = cc;
+        break;
+      }
+    }
     const evalLookup = buildRowLookup(evalSheet, 3);
     const maxR = assignSheet.rowsCount || 50;
     for (let r = 2; r < maxR; r++) {
       const nameOrRoll = getCell(assignSheet, r, 4)?.v || getCell(assignSheet, r, 1)?.v;
       if (!nameOrRoll) continue;
-      const assignTotal = getCell(assignSheet, r, 10)?.v;
+      const assignTotal = getCell(assignSheet, r, assignTotalCol)?.v;
       if (assignTotal === '' || assignTotal === null || assignTotal === undefined || isNaN(Number(assignTotal))) continue;
       const destR = findMatchingRow(assignSheet, r, evalLookup, r + 1);
       const existingCell = getCell(evalSheet, destR, 5);
@@ -6252,11 +6266,18 @@ function mergeClassroomMarksIntoWorkbook() {
         }
       });
     });
-    // Update Assignment Total max marks on Row 2 (col 10) from average of active classroom assignment max marks
+    // Update Assignment Total max marks on Row 2 from average of active classroom assignment max marks
     const activeAMax = S.classroomAssignmentScores.map(e => Number(e.assignment?.max_marks ?? e.assignment?.total_marks ?? 0)).filter(n => n > 0);
     if (activeAMax.length > 0) {
+      let assignTotalCol = 10;
+      for (let cc = 5; cc < (assignSheet.colsCount || 12); cc++) {
+        if (String(getCell(assignSheet, 0, cc)?.v || '').toLowerCase().includes('total')) {
+          assignTotalCol = cc;
+          break;
+        }
+      }
       const avgMax = Math.round((activeAMax.reduce((a, b) => a + b, 0) / activeAMax.length) * 10) / 10;
-      setCell(assignSheet, 1, 10, { raw: avgMax, v: avgMax, s: { bold: true, align: 'center', bg: 'var(--bg-surface)' } });
+      setCell(assignSheet, 1, assignTotalCol, { raw: avgMax, v: avgMax, s: { bold: true, align: 'center', bg: 'var(--bg-surface)' } });
     }
   }
 
@@ -11655,12 +11676,14 @@ function hydrateAcademicSheetsFromGroup(forceRefresh = false) {
   EXCEL_WB.sheets.push(evalSheet);
 
   // ══════════════════════════════════════════════════════════════
-  // SHEET 2: Combined Unit Tests (1..10 + Final Total Best 4 Avg)
+  // SHEET 2: Combined Unit Tests (exact count from classroom tests)
   // ══════════════════════════════════════════════════════════════
+  const testCount = (Array.isArray(S.tests) && S.tests.length > 0) ? Math.min(S.tests.length, 10) : 1;
+  const testTotalCol = 5 + testCount;
   const testSheet = createDefaultExcelSheet('Unit Tests - Consolidated', {
     type: 'tests',
     rowsCount: totalRows,
-    colsCount: 16,
+    colsCount: testTotalCol + 1,
     frozenRows: 2,
     frozenCols: 5
   });
@@ -11674,18 +11697,22 @@ function hydrateAcademicSheetsFromGroup(forceRefresh = false) {
   testSheet.colWidths[2] = 76; // REG. NO.
   testSheet.colWidths[3] = 102; // UBTER ROLL NO.
   testSheet.colWidths[4] = 145; // STUDENT NAME
-  for (let c = 5; c <= 14; c++) testSheet.colWidths[c] = 48;
-  testSheet.colWidths[15] = 65; // Final Total (Grand Total)
+  for (let c = 5; c < testTotalCol; c++) testSheet.colWidths[c] = 48;
+  testSheet.colWidths[testTotalCol] = 65; // Final Total
 
-  const testHeaders = ['SR. NO.', 'ROLL NO.', 'REG. NO.', 'UBTER ROLL NO.', 'STUDENT NAME', '1', '2', '3', '4', '5', '6', '7', '8', '9', '10', 'Final Total (Best 4 Avg)'];
+  const testHeaders = [
+    'SR. NO.', 'ROLL NO.', 'REG. NO.', 'UBTER ROLL NO.', 'STUDENT NAME',
+    ...Array.from({ length: testCount }, (_, i) => String(i + 1)),
+    'Final Total (Best 4 Avg)'
+  ];
   testHeaders.forEach((h, c) => {
     setCell(testSheet, 0, c, { raw: h, v: h, s: { bold: true, align: 'center', bg: 'var(--table-th-bg)' } });
   });
 
-  const testMarks = ['Unit Test No. -->', '', '', '', '',
-    ...[0, 1, 2, 3, 4, 5, 6, 7, 8, 9].map(i => Number(S.tests?.[i]?.max_marks || 20)),
-    10
-  ];
+  const testMaxList = Array.from({ length: testCount }, (_, i) => Number(S.tests?.[i]?.max_marks || 20));
+  const avgTestMax = testMaxList.reduce((a, b) => a + b, 0) / testMaxList.length;
+  const testScaleFactor = avgTestMax > 0 ? +(10 / avgTestMax).toFixed(4) : 0.5;
+  const testMarks = ['Unit Test No. -->', '', '', '', '', ...testMaxList, 10];
   testMarks.forEach((m, c) => {
     setCell(testSheet, 1, c, { raw: m, v: m, s: { bold: true, align: 'center', bg: 'var(--bg-surface)' } });
   });
@@ -11707,7 +11734,7 @@ function hydrateAcademicSheetsFromGroup(forceRefresh = false) {
     setCell(testSheet, r, 3, { raw: enroll, v: enroll, s: { align: 'center' } });
     setCell(testSheet, r, 4, { raw: name, v: name, s: { bold: true, align: 'left' } });
 
-    for (let tIdx = 0; tIdx < 10; tIdx++) {
+    for (let tIdx = 0; tIdx < testCount; tIdx++) {
       let mark = 0;
       if (preserved?.examScores?.[tIdx] !== undefined) {
         mark = preserved.examScores[tIdx];
@@ -11717,20 +11744,17 @@ function hydrateAcademicSheetsFromGroup(forceRefresh = false) {
       setCell(testSheet, r, 5 + tIdx, { raw: mark, v: mark, s: { align: 'center' } });
     }
 
-    const best4Formula = `=ROUND(AVERAGE(F${r + 1}:I${r + 1}) * 0.5, 2)`;
-    setCell(testSheet, r, 15, { raw: best4Formula, f: best4Formula, s: { bold: true, align: 'center' } });
+    const avgEndCol = colToLetter(5 + Math.min(4, testCount) - 1);
+    const best4Formula = `=ROUND(AVERAGE(F${r + 1}:${avgEndCol}${r + 1}) * ${testScaleFactor}, 2)`;
+    setCell(testSheet, r, testTotalCol, { raw: best4Formula, f: best4Formula, s: { bold: true, align: 'center' } });
   });
 
   EXCEL_WB.sheets.push(testSheet);
 
   // ══════════════════════════════════════════════════════════════
-  // SHEETS 3..K: Single Unit Test Sheets (UT1, UT2, UT3)
+  // SHEETS 3..K: Single Unit Test Sheets (only for classroom tests)
   // ══════════════════════════════════════════════════════════════
-  const testsToGenerate = (Array.isArray(S.tests) && S.tests.length) ? S.tests : [
-    { id: 1, name: 'Unit Test 1', max_marks: 20 },
-    { id: 2, name: 'Unit Test 2', max_marks: 20 },
-    { id: 3, name: 'Unit Test 3', max_marks: 20 }
-  ];
+  const testsToGenerate = Array.isArray(S.tests) ? S.tests : [];
 
   testsToGenerate.forEach((t, tIdx) => {
     const tNum = tIdx + 1;
@@ -11997,12 +12021,15 @@ function hydrateAcademicSheetsFromGroup(forceRefresh = false) {
   });
 
   // ══════════════════════════════════════════════════════════════
-  // SHEET 4: Coursework Assignments Marksheet
+  // SHEET 4: Coursework Assignments Marksheet (exact count from classroom)
   // ══════════════════════════════════════════════════════════════
+  const assignCount = (Array.isArray(S.assignments) && S.assignments.length > 0) ? Math.min(S.assignments.length, 10) : 1;
+  const assignTotalCol = 5 + assignCount;
+  const assignDetailsCol = assignTotalCol + 1;
   const assignSheet = createDefaultExcelSheet('Assignments', {
     type: 'assignments',
     rowsCount: totalRows,
-    colsCount: 12,
+    colsCount: assignDetailsCol + 1,
     frozenRows: 2,
     frozenCols: 5
   });
@@ -12016,22 +12043,27 @@ function hydrateAcademicSheetsFromGroup(forceRefresh = false) {
   assignSheet.colWidths[2] = 76; // REG. NO.
   assignSheet.colWidths[3] = 102; // UBTER ROLL NO.
   assignSheet.colWidths[4] = 145; // STUDENT NAME
-  for (let c = 5; c <= 9; c++) assignSheet.colWidths[c] = 48;
-  assignSheet.colWidths[10] = 63; // Total (Average)
-  assignSheet.colWidths[11] = 180;
+  for (let c = 5; c < assignTotalCol; c++) assignSheet.colWidths[c] = 48;
+  assignSheet.colWidths[assignTotalCol] = 63; // Total (Average)
+  assignSheet.colWidths[assignDetailsCol] = 180;
 
   const assignHeaders = [
     'SR. NO.', 'ROLL NO.', 'REG. NO.', 'UBTER ROLL NO.', 'STUDENT NAME',
-    '1', '2', '3', '4', '5', 'Total (Average)',
+    ...Array.from({ length: assignCount }, (_, i) => String(i + 1)),
+    'Total (Average)',
     'Assignment Details (Mode : OFFLINE, Posted in VidyaOS as classwork)'
   ];
   assignHeaders.forEach((h, c) => {
     setCell(assignSheet, 0, c, { raw: h, v: h, s: { bold: true, align: 'center', bg: 'var(--table-th-bg)', wrap: true } });
   });
 
-  const assignMarks = ['Assignment No. -->', '', '', '', '',
-    ...[0, 1, 2, 3, 4].map(i => Number(S.assignments?.[i]?.max_marks || 10)),
-    10, 'Continuous Assessment Coursework'
+  const assignMaxList = Array.from({ length: assignCount }, (_, i) => Number(S.assignments?.[i]?.max_marks || 10));
+  const avgAssignMax = Math.round((assignMaxList.reduce((a, b) => a + b, 0) / assignMaxList.length) * 10) / 10;
+  const assignMarks = [
+    'Assignment No. -->', '', '', '', '',
+    ...assignMaxList,
+    avgAssignMax,
+    'Continuous Assessment Coursework'
   ];
   assignMarks.forEach((m, c) => {
     setCell(assignSheet, 1, c, { raw: m, v: m, s: { bold: true, align: 'center', bg: 'var(--bg-surface)' } });
@@ -12039,7 +12071,7 @@ function hydrateAcademicSheetsFromGroup(forceRefresh = false) {
   assignSheet.merges.push({ s: { r: 1, c: 0 }, e: { r: 1, c: 4 } });
 
   const assignDetailsText = '';
-  setCell(assignSheet, 2, 11, { raw: assignDetailsText, v: assignDetailsText, s: { align: 'left' } });
+  setCell(assignSheet, 2, assignDetailsCol, { raw: assignDetailsText, v: assignDetailsText, s: { align: 'left' } });
 
   students.forEach((stu, idx) => {
     const r = idx + 2;
@@ -12057,7 +12089,7 @@ function hydrateAcademicSheetsFromGroup(forceRefresh = false) {
     setCell(assignSheet, r, 3, { raw: enroll, v: enroll, s: { align: 'center' } });
     setCell(assignSheet, r, 4, { raw: name, v: name, s: { bold: true, align: 'left' } });
 
-    for (let aIdx = 0; aIdx < 5; aIdx++) {
+    for (let aIdx = 0; aIdx < assignCount; aIdx++) {
       let mark = 0;
       if (preserved?.assignScores?.[aIdx] !== undefined) {
         mark = preserved.assignScores[aIdx];
@@ -12067,8 +12099,9 @@ function hydrateAcademicSheetsFromGroup(forceRefresh = false) {
       setCell(assignSheet, r, 5 + aIdx, { raw: mark, v: mark, s: { align: 'center' } });
     }
 
-    const avgFormula = `=ROUND(AVERAGE(F${r + 1}:J${r + 1}), 1)`;
-    setCell(assignSheet, r, 10, { raw: avgFormula, f: avgFormula, s: { bold: true, align: 'center' } });
+    const avgEndCol = colToLetter(5 + assignCount - 1);
+    const avgFormula = `=ROUND(AVERAGE(F${r + 1}:${avgEndCol}${r + 1}), 1)`;
+    setCell(assignSheet, r, assignTotalCol, { raw: avgFormula, f: avgFormula, s: { bold: true, align: 'center' } });
   });
 
   EXCEL_WB.sheets.push(assignSheet);
