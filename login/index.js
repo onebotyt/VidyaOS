@@ -694,7 +694,113 @@ async function handleGoogleSignIn() {
     }
   }
 
-  // 2. Web browser flow (OAuth URL)
+  // 2. Desktop Tauri App: Open Google Sign-In in the system default browser (with saved Google accounts)
+  const isTauriDesktop = typeof window !== 'undefined' && Boolean(window.__TAURI__);
+  if (isTauriDesktop && window.__TAURI__?.shell?.open) {
+    try {
+      const desktopSession = (typeof crypto !== 'undefined' && crypto.randomUUID)
+        ? crypto.randomUUID()
+        : Array.from(crypto.getRandomValues(new Uint8Array(16)), b => b.toString(16).padStart(2, '0')).join('');
+
+      const origin = 'https://vidyaos-pink.vercel.app';
+      const primaryApi = window.VIDYAOS_API_BASE || 'https://vidyaos-backend.onrender.com/api/v1';
+      let activeApiBase = primaryApi;
+      let res = await fetch(`${primaryApi}/auth/google/url?mode=LOGIN&desktop_session=${encodeURIComponent(desktopSession)}&origin=${encodeURIComponent(origin)}`)
+        .then(r => r.json())
+        .catch(() => null);
+
+      if (!res || !res.success || !res.data?.url) {
+        activeApiBase = 'https://vidyaos-backend.onrender.com/api/v1';
+        if (primaryApi !== activeApiBase) {
+          res = await fetch(`${activeApiBase}/auth/google/url?mode=LOGIN&desktop_session=${encodeURIComponent(desktopSession)}&origin=${encodeURIComponent(origin)}`)
+            .then(r => r.json())
+            .catch(() => null);
+        }
+      }
+
+      let authUrl = res?.data?.url;
+      if (!authUrl) {
+        const clientId = '147063521055-9044vtuf4ldk39g7c55cgqdcu0r98e3u.apps.googleusercontent.com';
+        const redirectUri = 'https://vidyaos-backend.onrender.com/api/v1/auth/google/callback';
+        const stateObj = { mode: 'LOGIN', userId: null, frontendOrigin: origin, desktopSession, ts: Date.now() };
+        const state = btoa(JSON.stringify(stateObj)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+        authUrl = `https://accounts.google.com/o/oauth2/v2/auth?client_id=${clientId}&redirect_uri=${encodeURIComponent(redirectUri)}&response_type=code&scope=openid+email+profile&access_type=offline&prompt=select_account&state=${state}`;
+      }
+
+      await window.__TAURI__.shell.open(authUrl);
+      if (txt) txt.textContent = 'Waiting for browser sign-in…';
+      if (typeof showInlineMsg === 'function') {
+        showInlineMsg('Opened your browser! Choose your Google account there to sign in.', 'info');
+      }
+
+      // Poll backend for completion (up to 3 minutes)
+      let attempts = 0;
+      const pollTimer = setInterval(async () => {
+        attempts++;
+        if (attempts > 120) {
+          clearInterval(pollTimer);
+          resetGoogleButtons();
+          if (typeof showInlineMsg === 'function') showInlineMsg('Google sign-in timed out. Please try again.', 'err');
+          return;
+        }
+        try {
+          const pollRes = await fetch(`${activeApiBase}/auth/google/desktop-poll?session=${encodeURIComponent(desktopSession)}`)
+            .then(r => r.json())
+            .catch(() => null);
+          if (!pollRes || !pollRes.success || pollRes.status === 'pending') return;
+
+          clearInterval(pollTimer);
+          if (pollRes.status === 'error') {
+            resetGoogleButtons();
+            if (typeof showInlineMsg === 'function') showInlineMsg(pollRes.message || 'Google sign-in was cancelled.', 'err');
+            return;
+          }
+
+          const payload = pollRes.data || {};
+          if (payload.action === 'REQUIRE_PASSWORD_LINK') {
+            resetGoogleButtons();
+            openGoogleLinkPwdModal({
+              email: payload.google_email,
+              google_sub: payload.google_sub,
+              google_name: payload.google_name,
+              google_token: payload.id_token
+            });
+            return;
+          }
+          if (payload.action === 'STUDENT_REGISTER' || payload.action === 'NOT_REGISTERED') {
+            window.location.href = '../login/register/index.html?role=student&google_email=' +
+              encodeURIComponent(payload.google_email || '') +
+              '&google_name=' + encodeURIComponent(payload.google_name || '') +
+              '&google_sub=' + encodeURIComponent(payload.google_sub || '');
+            return;
+          }
+          if (payload.action === 'PENDING_APPROVAL') {
+            resetGoogleButtons();
+            if (typeof showInlineMsg === 'function') {
+              showInlineMsg(`Your account (${payload.google_email || ''}) is pending HOD approval.`, 'info');
+            }
+            return;
+          }
+
+          const token = payload.access_token || payload.tokens?.access_token;
+          const refreshToken = payload.refresh_token || payload.tokens?.refresh_token;
+          if (token && payload.user) {
+            setAuthSession(token, payload.user, refreshToken);
+            if (typeof showInlineMsg === 'function') showInlineMsg('Google Sign-In verified! Redirecting…', 'ok');
+            setTimeout(() => redirectAfterLogin(payload.user), 350);
+          } else {
+            resetGoogleButtons();
+            if (typeof showInlineMsg === 'function') showInlineMsg(payload.message || 'Google login failed.', 'err');
+          }
+        } catch (_) {}
+      }, 1500);
+      return;
+    } catch (e) {
+      console.warn('Desktop system-browser Google Sign-In failed, falling back to in-app flow:', e);
+    }
+  }
+
+  // 3. Web browser flow (OAuth URL)
   try {
     const origin = (window.location.origin && window.location.origin !== 'null' && !window.location.origin.startsWith('file:') && !window.location.origin.startsWith('capacitor:'))
       ? window.location.origin
