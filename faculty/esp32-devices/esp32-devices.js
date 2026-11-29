@@ -1408,7 +1408,7 @@ let espDetectProgress = 0;
 
 function openRegisterDeviceModal() {
   generateRandomHexSecret();
-  const modal = document.getElementById('register-esp-modal');
+  const modal = document.getElementById('register-device-modal') || document.getElementById('register-esp-modal');
   if (modal) {
     modal.classList.add('open');
     modal.style.display = 'flex';
@@ -1434,10 +1434,20 @@ function openRegisterDeviceModal() {
     nameInput.value = `${deptName} Biometric Node`;
   }
 
-  // Auto-populate hidden department input from active session
+  // Auto-populate department select/input from active session
   const deptInput = document.getElementById('esp-dept-input');
+  const effDeptId = String(currentDepartmentId || espOverviewData?.department?.id || 1);
   if (deptInput) {
-    deptInput.value = String(currentDepartmentId || espOverviewData?.department?.id || 1);
+    if (deptInput.tagName === 'SELECT') {
+      const deptName = espOverviewData?.department?.name || 'Assigned Department';
+      if (!Array.from(deptInput.options).some(o => o.value === effDeptId)) {
+        const opt = document.createElement('option');
+        opt.value = effDeptId;
+        opt.textContent = deptName;
+        deptInput.appendChild(opt);
+      }
+    }
+    deptInput.value = effDeptId;
   }
 
   startEspDetectionScan();
@@ -1445,7 +1455,7 @@ function openRegisterDeviceModal() {
 
 function closeRegisterDeviceModal() {
   stopEspDetectionScan();
-  const modal = document.getElementById('register-esp-modal');
+  const modal = document.getElementById('register-device-modal') || document.getElementById('register-esp-modal');
   if (modal) {
     modal.classList.remove('open');
     modal.style.display = 'none';
@@ -1591,6 +1601,7 @@ function generateRandomHexSecret() {
   const hex = Array.from(arr, b => b.toString(16).padStart(2, '0')).join('');
   const inp = document.getElementById('esp-secret-input');
   if (inp) inp.value = hex;
+  return hex;
 }
 
 async function submitRegisterEspDevice(e) {
@@ -1600,11 +1611,11 @@ async function submitRegisterEspDevice(e) {
     deptId = currentDepartmentId || 1;
   }
 
-  const uid = document.getElementById('esp-uid-input').value.trim().toUpperCase();
-  const name = document.getElementById('esp-name-input').value.trim();
-  const year = document.getElementById('esp-year-input').value;
-  const sem = document.getElementById('esp-sem-input').value;
-  const secret = document.getElementById('esp-secret-input').value.trim();
+  const uid = (document.getElementById('esp-uid-input')?.value || '').trim().toUpperCase();
+  const name = (document.getElementById('esp-name-input')?.value || '').trim();
+  const year = document.getElementById('esp-year-input')?.value || 2;
+  const sem = document.getElementById('esp-sem-input')?.value || 3;
+  const secret = (document.getElementById('esp-secret-input')?.value || '').trim() || generateRandomHexSecret();
 
   if (!uid || !name) {
     showToast('Please provide device UID and terminal location name.', 'error');
@@ -2583,6 +2594,7 @@ window.simulateEspDetection = simulateEspDetection;
 window.detectViaWebSerial = detectViaWebSerial;
 window.onEspDeviceDetected = onEspDeviceDetected;
 window.submitRegisterEspDevice = submitRegisterEspDevice;
+window.submitRegisterDevice = submitRegisterEspDevice;
 window.generateRandomHexSecret = generateRandomHexSecret;
 window.showEspConfigModal = showEspConfigModal;
 window.closeEspConfigModal = closeEspConfigModal;
