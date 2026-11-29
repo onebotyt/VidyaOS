@@ -433,6 +433,20 @@
 
     // 3. TBODY ROWS
     const totalStudents = grid.students.length;
+    const maxStudentMarked = grid.students.reduce((mx, s) => {
+      const m = Number(s.total_attended || 0) + Number(s.total_absent || 0);
+      return m > mx ? m : mx;
+    }, 0);
+    const markedSessionCols = flatCols.filter(col =>
+      grid.students.some(s => {
+        const mk = (col.session_key && s.attendance_marks?.[col.session_key]) ||
+                   (col.col_key && s.attendance_marks?.[col.col_key]) ||
+                   s.attendance_marks?.[col.date];
+        return mk === 'PRESENT' || mk === 'ABSENT';
+      })
+    ).length;
+    const registerTotalHeld = Math.max(maxStudentMarked, markedSessionCols);
+
     let bodyHtml = grid.students.map((st, sIdx) => {
       const isTransferred = st.enrollment_status === 'TRANSFERRED';
       const isDropped = st.enrollment_status === 'DROPPED';
@@ -506,14 +520,12 @@
         }
       });
 
-      // Compact Attended, Absent & Percentage columns
+      // Compact Attended, Absent & Percentage columns (based on largest total classes held in register)
       const attNum = st.total_attended != null ? Number(st.total_attended) : 0;
       const absNum = st.total_absent != null ? Number(st.total_absent) : 0;
-      const totMarked = attNum + absNum;
-      const pctVal = (st.percentage != null && !isNaN(Number(st.percentage)))
-        ? Math.round(Number(st.percentage))
-        : (totMarked > 0 ? Math.round((attNum / totMarked) * 100) : 0);
-      const pctColor = (totMarked > 0 && pctVal < 75) ? 'var(--status-absent)' : 'var(--status-present)';
+      const denom = registerTotalHeld > 0 ? registerTotalHeld : (attNum + absNum);
+      const pctVal = denom > 0 ? Math.min(100, Math.round((attNum / denom) * 100)) : 0;
+      const pctColor = (denom > 0 && pctVal < 75) ? 'var(--status-absent)' : 'var(--status-present)';
       const summaryHtml = `
         <td class="sticky-r-att-total" style="font-weight: 800; color: var(--col-att-tt-color); background: var(--col-att-tt-bg); text-align: center; font-size: 0.76rem;">
           ${attNum}
@@ -521,8 +533,8 @@
         <td class="sticky-r-abs-total" style="font-weight: 800; color: var(--col-abs-tt-color); background: var(--col-abs-tt-bg); text-align: center; font-size: 0.76rem;">
           ${absNum}
         </td>
-        <td class="sticky-r-pct-total" style="font-weight: 800; color: ${pctColor}; text-align: center; font-size: 0.72rem;">
-          ${totMarked > 0 ? pctVal + '%' : '—'}
+        <td class="sticky-r-pct-total" style="font-weight: 800; color: ${pctColor}; text-align: center; font-size: 0.72rem;" title="${attNum} / ${denom} classes held">
+          ${denom > 0 ? pctVal + '%' : '—'}
         </td>
       `;
 
