@@ -9272,8 +9272,17 @@ async function exportCurrentSheet(format) {
             const isIdCol = (c === 0 || c === 1 || c === 2 || c === 3);
 
             if (cell.raw !== '' && cell.raw !== null && cell.raw !== undefined) {
-              if (cell.f) {
-                let adjustedFormula = cell.f.replace(/^=/, '');
+              let exportFormula = cell.f || null;
+              let exportResult = cell.v;
+              if (!exportFormula && typeof cell.raw === 'string' && typeof translateNaturalFormula === 'function') {
+                const nat = translateNaturalFormula(cell.raw, wsData, r, c);
+                if (nat && nat.formula) {
+                  exportFormula = nat.formula;
+                  try { exportResult = evaluateExcelFormula(exportFormula, wsData); } catch (_) {}
+                }
+              }
+              if (exportFormula) {
+                let adjustedFormula = exportFormula.replace(/^=/, '');
                 if (bannerOffset > 0) {
                   // Shift cell row references in formulas (e.g. D3 -> D6)
                   adjustedFormula = adjustedFormula.replace(/([A-Z]+)(\d+)/g, (match, colLetters, rowNumber) => {
@@ -9282,7 +9291,7 @@ async function exportCurrentSheet(format) {
                 }
                 excelCell.value = {
                   formula: adjustedFormula,
-                  result: cell.v
+                  result: exportResult
                 };
               } else if (isLongNumeric || (isIdCol && !isNaN(Number(valStr)) && valStr !== '')) {
                 // Keep as string with '@' format to completely avoid Excel scientific notation (e.g. 2.4011E+10)

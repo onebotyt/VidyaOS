@@ -1618,34 +1618,30 @@
                 <span class="btn-text">Export</span>
                 <span class="export-caret" style="font-size:0.65rem;line-height:1;">▼</span>
               </button>
-              <div id="export-dropdown-menu" class="studio-export-menu" style="display:none;">
+              <div id="export-dropdown-menu" class="studio-export-menu" style="display:none;min-width:195px;width:max-content;overflow-x:hidden;">
                 <div class="export-menu-header">Export Spreadsheet</div>
                 <button type="button" class="export-menu-item" onclick="exportCurrentSheet('xlsx')">
                   <span class="export-item-badge badge-xlsx">.XLSX</span>
                   <div class="export-item-info">
-                    <span class="export-item-title">Excel Spreadsheet</span>
-                    <span class="export-item-desc">Native Microsoft Excel workbook (.xlsx)</span>
+                    <span class="export-item-title">Excel (.xlsx)</span>
                   </div>
                 </button>
                 <button type="button" class="export-menu-item" onclick="exportCurrentSheet('pdf')">
                   <span class="export-item-badge badge-pdf">.PDF</span>
                   <div class="export-item-info">
-                    <span class="export-item-title">Printable Document</span>
-                    <span class="export-item-desc">Institutional PDF for signature &amp; audit</span>
+                    <span class="export-item-title">PDF Document (.pdf)</span>
                   </div>
                 </button>
                 <button type="button" class="export-menu-item" onclick="exportCurrentSheet('doc')">
                   <span class="export-item-badge badge-doc">.DOC</span>
                   <div class="export-item-info">
-                    <span class="export-item-title">Word Document</span>
-                    <span class="export-item-desc">Editable formatted table (.doc)</span>
+                    <span class="export-item-title">Word Document (.doc)</span>
                   </div>
                 </button>
                 <button type="button" class="export-menu-item" onclick="exportCurrentSheet('csv')">
                   <span class="export-item-badge badge-csv">.CSV</span>
                   <div class="export-item-info">
-                    <span class="export-item-title">Raw Data Values</span>
-                    <span class="export-item-desc">Comma-separated tabular text (.csv)</span>
+                    <span class="export-item-title">CSV Data (.csv)</span>
                   </div>
                 </button>
               </div>
@@ -1665,34 +1661,30 @@
                 <span class="btn-text">Export All</span>
                 <span class="export-caret" style="font-size:0.65rem;line-height:1;">▼</span>
               </button>
-              <div id="export-all-dropdown-menu" class="studio-export-menu" style="display:none;">
-                <div class="export-menu-header">Export All Workbook Sheets</div>
+              <div id="export-all-dropdown-menu" class="studio-export-menu" style="display:none;min-width:210px;width:max-content;overflow-x:hidden;">
+                <div class="export-menu-header">Export All Sheets</div>
                 <button type="button" class="export-menu-item" onclick="exportAllWorkbookSheets('xlsx')">
                   <span class="export-item-badge badge-xlsx">.XLSX</span>
                   <div class="export-item-info">
-                    <span class="export-item-title">Full Excel Workbook</span>
-                    <span class="export-item-desc">All sheets as tabs in one .xlsx file</span>
+                    <span class="export-item-title">Full Excel (.xlsx)</span>
                   </div>
                 </button>
                 <button type="button" class="export-menu-item" onclick="exportAllWorkbookSheets('pdf')">
                   <span class="export-item-badge badge-pdf">.PDF</span>
                   <div class="export-item-info">
-                    <span class="export-item-title">Combined Printable PDF</span>
-                    <span class="export-item-desc">All sheets in one multi-page A4 PDF</span>
+                    <span class="export-item-title">Combined PDF (.pdf)</span>
                   </div>
                 </button>
                 <button type="button" class="export-menu-item" onclick="exportAllWorkbookSheets('doc')">
                   <span class="export-item-badge badge-doc">.DOC</span>
                   <div class="export-item-info">
-                    <span class="export-item-title">Combined Word Document</span>
-                    <span class="export-item-desc">All sheets formatted in one .doc file</span>
+                    <span class="export-item-title">Combined Word (.doc)</span>
                   </div>
                 </button>
                 <button type="button" class="export-menu-item" onclick="exportAllWorkbookSheets('csv')">
                   <span class="export-item-badge badge-csv">.CSV</span>
                   <div class="export-item-info">
-                    <span class="export-item-title">Combined CSV Data</span>
-                    <span class="export-item-desc">All sheets exported into one .csv file</span>
+                    <span class="export-item-title">Combined CSV (.csv)</span>
                   </div>
                 </button>
               </div>
