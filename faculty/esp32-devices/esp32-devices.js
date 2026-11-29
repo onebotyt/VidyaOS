@@ -1458,6 +1458,11 @@ function openRegisterDeviceModal() {
 
 function closeRegisterDeviceModal() {
   stopEspDetectionScan();
+  if (activeUsbSerialPort) {
+    sendWebSerialCommand(activeUsbSerialPort, 'VIDYAOS_USB_EXIT', 'VIDYAOS_', 400)
+      .catch(() => {})
+      .finally(() => { try { activeUsbSerialPort.close(); } catch (_) {} });
+  }
   const modal = document.getElementById('register-device-modal') || document.getElementById('register-esp-modal');
   if (modal) {
     modal.classList.remove('open');
@@ -1634,7 +1639,11 @@ async function detectViaWebSerial() {
       statusEl.style.color = 'var(--status-present)';
     }
     showToast(`ESP32 detected on USB (${info.mac || info.uid})! Ready to pair & provision.`, 'success');
-    onEspDeviceDetected({ device_uid: info.uid || 'ESP32-USB', mac: info.mac });
+    onEspDeviceDetected({
+      uid: (info.uid && info.uid !== 'undefined') ? info.uid : 'ESP32-IT-LAB-01',
+      name: `${espOverviewData?.department?.name || 'IT Department'} Biometric Node`,
+      mac: info.mac
+    });
   } catch (err) {
     if (err.name !== 'NotFoundError') {
       if (statusEl) {
@@ -1679,11 +1688,12 @@ function onEspDeviceDetected(dev) {
   const nameInput = document.getElementById('esp-name-input');
   const autoTag = document.getElementById('esp-uid-auto-tag');
 
-  if (uidInput) uidInput.value = dev.uid;
-  if (nameInput && (!nameInput.value || nameInput.value.trim() === '')) nameInput.value = dev.name;
+  const resolvedUid = (dev.uid && dev.uid !== 'undefined') ? dev.uid : (dev.device_uid && dev.device_uid !== 'undefined' ? dev.device_uid : 'ESP32-IT-LAB-01');
+  if (uidInput) uidInput.value = resolvedUid;
+  if (nameInput && (!nameInput.value || nameInput.value.trim() === '')) nameInput.value = dev.name || 'ESP32 Biometric Terminal';
   if (autoTag) autoTag.style.display = 'inline-block';
 
-  showToast(`ESP32 detected: ${dev.uid}! Form fields auto-populated.`, 'success');
+  showToast(`ESP32 detected: ${resolvedUid}! Form fields auto-populated.`, 'success');
   chimeBoot();
 }
 
@@ -1723,6 +1733,14 @@ async function submitRegisterEspDevice(e) {
 
   const wifiSsid = (document.getElementById('esp-prov-wifi-ssid')?.value || '').trim();
   const wifiPass = (document.getElementById('esp-prov-wifi-pass')?.value || '');
+  const fbSsid = (document.getElementById('esp-prov-fb-ssid')?.value || '').trim();
+  const fbPass = (document.getElementById('esp-prov-fb-pass')?.value || '');
+
+  if (!wifiSsid || !wifiPass) {
+    showToast('Please enter Wi-Fi SSID and Password for the ESP32 machine.', 'error');
+    if (btn) { btn.disabled = false; btn.textContent = origBtnText; }
+    return;
+  }
 
   try {
     const res = await fetchApi('/devices', {
@@ -1749,7 +1767,9 @@ async function submitRegisterEspDevice(e) {
             uid: assignedUid,
             secret: assignedSecret,
             server: getEsp32CloudEndpointBase(),
-            ...(wifiSsid ? { ssid: wifiSsid, pass: wifiPass } : {})
+            ssid: wifiSsid,
+            pass: wifiPass,
+            ...(fbSsid ? { fb_ssid: fbSsid, fb_pass: fbPass } : {})
           };
           await sendWebSerialCommand(
             activeUsbSerialPort,
