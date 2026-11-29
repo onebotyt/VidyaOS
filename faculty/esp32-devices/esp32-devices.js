@@ -576,6 +576,8 @@ function renderDevicesList(devices) {
             <button type="button" class="btn btn-secondary btn-xs" onclick="event.stopPropagation(); checkDeviceConnection(${d.id})" title="Check Connection">Test Link</button>
             <button type="button" class="btn btn-primary btn-xs" onclick="event.stopPropagation(); triggerTemplateSyncToDevice(${d.id})" title="Sync Templates">Sync</button>
             <button type="button" class="btn btn-secondary btn-xs" onclick="event.stopPropagation(); openAs608SlotManagerModal(${d.id})" title="Memory Slots">Slots</button>
+            <button type="button" class="btn btn-secondary btn-xs" onclick="event.stopPropagation(); showEspConfigModal(${d.id})" title="config.h &amp; USB Push">Config</button>
+            <button type="button" class="btn btn-danger btn-xs" onclick="event.stopPropagation(); deleteEspTerminal(${d.id}, '${escHtml(devName)}')" title="Delete Terminal">Delete</button>
           </div>
         </div>
 
@@ -1823,16 +1825,34 @@ async function provisionCurrentConfigViaUsb() {
   }
 }
 
+async function deleteEspTerminal(deviceId, deviceName = 'ESP32 Terminal') {
+  if (!confirm(`Delete "${deviceName}" from your department?\n\nThis removes the machine pairing and its Wi-Fi/slot records.`)) return;
+  try {
+    const res = await fetchApi(`/devices/hod/${deviceId}`, { method: 'DELETE' });
+    if (res && res.success) {
+      showToast(res.message || `Deleted "${deviceName}".`, 'success');
+      if (Number(selectedDeviceId) === Number(deviceId)) selectedDeviceId = null;
+      await loadEsp32Overview();
+    } else {
+      showToast(res?.error?.message || res?.message || 'Failed to delete terminal.', 'error');
+    }
+  } catch (err) {
+    showToast('Error deleting terminal: ' + err.message, 'error');
+  }
+}
+
 // ─── Ready-to-Flash C++ config.h Generator Modal ───────────────────────────
 function showEspConfigModal(deviceId) {
   const dev = (espOverviewData.devices || []).find(d => Number(d.id) === Number(deviceId));
   if (!dev) return;
   currentConfigModalDevice = dev;
+  const devName = dev.name || dev.device_name || 'ESP32 Biometric Terminal';
+  const devUid  = dev.device_uid || dev.device_uuid || 'ESP32-IT-LAB-01';
 
   const serverBase = getEsp32CloudEndpointBase();
   const code = `// ═══════════════════════════════════════════════════════════════════════════
 // VIDYAOS SECURE HARDWARE CONFIGURATION FILE (config.h)
-// Device: ${dev.name} (${dev.device_uid || dev.device_uuid})
+// Device: ${devName} (${devUid})
 // Department: ${dev.department_name || 'Assigned Department'}
 // Generated: ${new Date().toISOString()}
 // ═══════════════════════════════════════════════════════════════════════════
@@ -2756,6 +2776,7 @@ window.submitRegisterEspDevice = submitRegisterEspDevice;
 window.submitRegisterDevice = submitRegisterEspDevice;
 window.generateRandomHexSecret = generateRandomHexSecret;
 window.showEspConfigModal = showEspConfigModal;
+window.deleteEspTerminal = deleteEspTerminal;
 window.provisionCurrentConfigViaUsb = provisionCurrentConfigViaUsb;
 window.closeEspConfigModal = closeEspConfigModal;
 window.copyEspConfigCode = copyEspConfigCode;
