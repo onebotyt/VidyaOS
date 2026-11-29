@@ -597,12 +597,11 @@ async function loadGroupMetadata(groupId) {
       });
     } catch (_) { }
 
+    // 5. HYDRATE LIVE DATA (Load saved local edits if present, then merge fresh classroom marks)
+    hydrateAcademicSheetsFromGroup(false);
     renderGroupSwitcherOptions();
     renderSheetSelectorDropdownOptions();
     renderSubsheetControls();
-
-    // 5. HYDRATE LIVE DATA (Load saved local edits if present, then merge fresh classroom marks)
-    hydrateAcademicSheetsFromGroup(false);
     renderExcelGrid(true);
     if (typeof hideOfficeScreenLoader === 'function') hideOfficeScreenLoader();
   } catch (err) {
@@ -5113,8 +5112,13 @@ function renderSubsheetControls() {
       testOptions = singleTestSheets.map((s, idx) => {
         const val = s.shortName || s.testId || `UT${idx + 1}`;
         const isSel = (String(activeVal) === String(val) || (activeSheetObj && activeSheetObj.name === s.name));
-        const displayName = s.name.startsWith('UT') ? `${s.name}: Unit Test ${idx + 1}` : s.name;
-        return `<option value="${esc(val)}" ${isSel ? 'selected' : ''}>${esc(displayName)} (20M)</option>`;
+        const matchedTest = Array.isArray(S.tests)
+          ? (S.tests.find(t => String(t.id) === String(s.testId)) || S.tests[idx])
+          : null;
+        const tLabel = matchedTest ? (matchedTest.title || matchedTest.name || `Unit Test ${idx + 1}`) : `Unit Test ${idx + 1}`;
+        const tMax = matchedTest ? (matchedTest.max_marks || matchedTest.total_marks || 20) : 20;
+        const displayName = s.name.startsWith('UT') ? `${s.name}: ${tLabel}` : s.name;
+        return `<option value="${esc(val)}" ${isSel ? 'selected' : ''}>${esc(displayName)} (${tMax}M)</option>`;
       }).join('');
     } else if (Array.isArray(S.tests) && S.tests.length) {
       testOptions = S.tests.map((t, idx) => {
@@ -6403,7 +6407,7 @@ function mergeClassroomMarksIntoWorkbook() {
         setCell(testsSheet, 1, 5 + i, { raw: tMax, v: tMax, s: { bold: true, align: 'center', bg: 'var(--bg-surface)' } });
       }
       const byId = entry.byStudentId || {};
-      const matchingSingle = singleTestSheets.find(s => Number(s.testNumber) === (i + 1) || (entry.test?.id && s.testId == entry.test.id));
+      const matchingSingle = singleTestSheets.find(s => Number(s.testNumber) === (i + 1) || (entry.test?.id && s.testId == entry.test.id)) || singleTestSheets[i];
       (S.members || classroomStudents).forEach(stu => {
         const sid = stu.student_id || stu.id;
         const sc = sid ? byId[sid] : null;
@@ -6413,10 +6417,20 @@ function mergeClassroomMarksIntoWorkbook() {
           setIfEmptyOrZero(testsSheet, tr, 5 + i, val);
           if (matchingSingle) {
             const sr = findStudentRow(matchingSingle, 2, stu);
-            if (Array.isArray(sc.question_scores) && sc.question_scores.length > 0) {
-              sc.question_scores.slice(0, 4).forEach((qVal, qIdx) => {
-                setIfEmptyOrZero(matchingSingle, sr, 5 + qIdx, Number(qVal));
-              });
+            let qScores = sc.question_scores;
+            if (typeof qScores === 'string') {
+              try { qScores = JSON.parse(qScores); } catch (_) { qScores = null; }
+            }
+            if (Array.isArray(qScores) && qScores.length > 0) {
+              for (let qIdx = 0; qIdx < 3; qIdx++) {
+                if (qScores[qIdx] !== undefined && qScores[qIdx] !== null) {
+                  setIfEmptyOrZero(matchingSingle, sr, 5 + qIdx, Number(qScores[qIdx]));
+                }
+              }
+              const q4Plus = qScores.slice(3).reduce((acc, v) => acc + (Number(v) || 0), 0);
+              if (qScores.length >= 4) {
+                setIfEmptyOrZero(matchingSingle, sr, 8, Math.round(q4Plus * 100) / 100);
+              }
             } else {
               setIfEmptyOrZero(matchingSingle, sr, 5, val);
             }
@@ -11547,6 +11561,18 @@ function hydrateAcademicSheetsFromGroup(forceRefresh = false) {
                 }
               }
             });
+
+            if (Array.isArray(S.tests) && S.tests.length > 0) {
+              const cachedSingles = parsed.sheets.filter(s => s.type === 'single-test');
+              if (cachedSingles.length > S.tests.length) {
+                let kept = 0;
+                parsed.sheets = parsed.sheets.filter(s => {
+                  if (s.type !== 'single-test') return true;
+                  kept++;
+                  return kept <= S.tests.length;
+                });
+              }
+            }
 
             EXCEL_WB.name = parsed.name || EXCEL_WB.name;
             EXCEL_WB.sheets = parsed.sheets;
