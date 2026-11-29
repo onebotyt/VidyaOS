@@ -6045,8 +6045,111 @@ function evalArithmetic(expr, sheet, evaluatingCells) {
 /* ══════════════════════════════════════════════════════════════
    RECALCULATION ENGINE FOR SPREADSHEET
    ══════════════════════════════════════════════════════════════ */
+function syncLinkedWorkbookSheets(forceAll = false) {
+  if (!EXCEL_WB || !Array.isArray(EXCEL_WB.sheets) || EXCEL_WB.sheets.length === 0) return;
+
+  const active = getActiveSheet();
+  const activeType = active?.type || '';
+  const evalSheet = EXCEL_WB.sheets.find(s => s.type === 'evaluation');
+  const testsSheet = EXCEL_WB.sheets.find(s => s.type === 'tests');
+  const assignSheet = EXCEL_WB.sheets.find(s => s.type === 'assignments');
+  const singleTests = EXCEL_WB.sheets.filter(s => s.type === 'single-test');
+
+  const buildRowLookup = (targetSheet, startRow) => {
+    const byKey = new Map();
+    if (!targetSheet) return byKey;
+    const maxR = targetSheet.rowsCount || 50;
+    for (let r = startRow; r < maxR; r++) {
+      const enroll = String(getCell(targetSheet, r, 3)?.v || '').trim();
+      const roll = String(getCell(targetSheet, r, 1)?.v || '').trim();
+      const name = String(getCell(targetSheet, r, 4)?.v || '').trim().toLowerCase();
+      if (enroll && enroll !== '—') byKey.set(`e:${enroll}`, r);
+      if (roll) byKey.set(`r:${roll}`, r);
+      if (name) byKey.set(`n:${name}`, r);
+    }
+    return byKey;
+  };
+
+  const findMatchingRow = (srcSheet, srcR, lookup, fallbackR) => {
+    const enroll = String(getCell(srcSheet, srcR, 3)?.v || '').trim();
+    const roll = String(getCell(srcSheet, srcR, 1)?.v || '').trim();
+    const name = String(getCell(srcSheet, srcR, 4)?.v || '').trim().toLowerCase();
+    if (enroll && enroll !== '—' && lookup.has(`e:${enroll}`)) return lookup.get(`e:${enroll}`);
+    if (roll && lookup.has(`r:${roll}`)) return lookup.get(`r:${roll}`);
+    if (name && lookup.has(`n:${name}`)) return lookup.get(`n:${name}`);
+    return fallbackR;
+  };
+
+  // 1. Single Unit Test sheets (UT1, UT2, ...) -> Unit Tests - Consolidated
+  if (testsSheet && singleTests.length > 0 && (forceAll || activeType === 'single-test')) {
+    const testsLookup = buildRowLookup(testsSheet, 2);
+    singleTests.forEach((stSheet, idx) => {
+      recalculateSheetFormulas(stSheet);
+      let tNum = Number(stSheet.testNumber || 0);
+      if (!tNum) {
+        const m = String(stSheet.shortName || stSheet.name || '').match(/(\d+)/);
+        tNum = m ? parseInt(m[1], 10) : (idx + 1);
+      }
+      if (tNum < 1 || tNum > 10) return;
+      const targetCol = 4 + tNum; // UT1 -> col 5 (F), UT2 -> col 6 (G), ...
+
+      const maxR = stSheet.rowsCount || 50;
+      for (let r = 2; r < maxR; r++) {
+        const nameOrRoll = getCell(stSheet, r, 4)?.v || getCell(stSheet, r, 1)?.v;
+        if (!nameOrRoll) continue;
+        const totVal = getCell(stSheet, r, 9)?.v;
+        if (totVal === '' || totVal === null || totVal === undefined || isNaN(Number(totVal))) continue;
+        const destR = findMatchingRow(stSheet, r, testsLookup, r);
+        const existingCell = getCell(testsSheet, destR, targetCol);
+        if (!existingCell || !existingCell.f) {
+          setCell(testsSheet, destR, targetCol, { raw: Number(totVal), v: Number(totVal) });
+        }
+      }
+    });
+    recalculateSheetFormulas(testsSheet);
+  }
+
+  // 2. Unit Tests - Consolidated -> Master Evaluation (Col 6: UTs Total)
+  if (evalSheet && testsSheet && (forceAll || activeType === 'single-test' || activeType === 'tests')) {
+    recalculateSheetFormulas(testsSheet);
+    const evalLookup = buildRowLookup(evalSheet, 3);
+    const maxR = testsSheet.rowsCount || 50;
+    for (let r = 2; r < maxR; r++) {
+      const nameOrRoll = getCell(testsSheet, r, 4)?.v || getCell(testsSheet, r, 1)?.v;
+      if (!nameOrRoll) continue;
+      const utTotal = getCell(testsSheet, r, 15)?.v;
+      if (utTotal === '' || utTotal === null || utTotal === undefined || isNaN(Number(utTotal))) continue;
+      const destR = findMatchingRow(testsSheet, r, evalLookup, r + 1);
+      const existingCell = getCell(evalSheet, destR, 6);
+      if (!existingCell || !existingCell.f) {
+        setCell(evalSheet, destR, 6, { raw: Number(utTotal), v: Number(utTotal) });
+      }
+    }
+  }
+
+  // 3. Assignments -> Master Evaluation (Col 5: Assignment (10))
+  if (evalSheet && assignSheet && (forceAll || activeType === 'assignments')) {
+    recalculateSheetFormulas(assignSheet);
+    const evalLookup = buildRowLookup(evalSheet, 3);
+    const maxR = assignSheet.rowsCount || 50;
+    for (let r = 2; r < maxR; r++) {
+      const nameOrRoll = getCell(assignSheet, r, 4)?.v || getCell(assignSheet, r, 1)?.v;
+      if (!nameOrRoll) continue;
+      const assignTotal = getCell(assignSheet, r, 10)?.v;
+      if (assignTotal === '' || assignTotal === null || assignTotal === undefined || isNaN(Number(assignTotal))) continue;
+      const destR = findMatchingRow(assignSheet, r, evalLookup, r + 1);
+      const existingCell = getCell(evalSheet, destR, 5);
+      if (!existingCell || !existingCell.f) {
+        setCell(evalSheet, destR, 5, { raw: Number(assignTotal), v: Number(assignTotal) });
+      }
+    }
+  }
+}
+
 function recalculateAllSheetFormulas(updateDom = true) {
   if (EXCEL_WB && Array.isArray(EXCEL_WB.sheets) && EXCEL_WB.sheets.length > 0) {
+    EXCEL_WB.sheets.forEach(s => recalculateSheetFormulas(s));
+    syncLinkedWorkbookSheets(false);
     EXCEL_WB.sheets.forEach(s => recalculateSheetFormulas(s));
   } else {
     recalculateSheetFormulas(getActiveSheet());
@@ -11136,6 +11239,7 @@ function hydrateAcademicSheetsFromGroup(forceRefresh = false) {
                 autoFitSheetColumns(s, true);
               }
             });
+            syncLinkedWorkbookSheets(true);
             recalculateAllSheetFormulas(false);
             renderSheetTabs();
             renderExcelGrid(true);
