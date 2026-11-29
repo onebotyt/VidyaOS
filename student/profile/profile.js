@@ -693,11 +693,39 @@ async function handleStudentGoogleLink() {
 
   // 2. Web browser flow (OAuth URL in popup, fallback to redirect)
   try {
+    const userId = user?.id || '';
+
+    if (window.VidyaOSMobileBridge?.launchDesktopGoogleOAuth) {
+      const handled = await window.VidyaOSMobileBridge.launchDesktopGoogleOAuth({
+        mode: 'LINK',
+        userId,
+        onStatus: (msg) => {
+          if (typeof showToast === 'function') showToast(msg, 'info');
+        },
+        onSuccess: (data) => {
+          window.postMessage({
+            type: 'GOOGLE_AUTH_SUCCESS',
+            mode: 'LINK',
+            email: data?.email || '',
+            name: data?.name || '',
+            sub: data?.sub || ''
+          }, '*');
+        },
+        onError: (err) => {
+          if (typeof showToast === 'function') {
+            showToast(err?.message || 'Unable to complete Google sign-in.', 'error');
+          } else {
+            alert(err?.message || 'Unable to complete Google sign-in.');
+          }
+        }
+      });
+      if (handled) return;
+    }
+
     const origin = (window.location.origin && !window.location.origin.startsWith('file:') && !window.location.origin.startsWith('capacitor:'))
       ? window.location.origin
       : 'https://vidyaos-pink.vercel.app';
 
-    const userId = user?.id || '';
     const res = await fetchApi('/auth/google/url?mode=LINK&user_id=' + encodeURIComponent(userId) + '&origin=' + encodeURIComponent(origin)).catch(() => null);
     if (res && res.success && res.data?.url) {
       const popup = window.open(res.data.url, 'vidyaos_google_link', 'width=520,height=640,menubar=no,toolbar=no,status=no');

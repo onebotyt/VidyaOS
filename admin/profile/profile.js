@@ -215,6 +215,32 @@ if (typeof guardRoute === 'function') {
   window.handleGoogleLinkingToggle = async function () {
     const storedUser = (typeof getCurrentUser === 'function') ? getCurrentUser() : null;
     const userId = currentAdminUser?.id || storedUser?.id || '';
+
+    if (window.VidyaOSMobileBridge?.launchDesktopGoogleOAuth) {
+      const handled = await window.VidyaOSMobileBridge.launchDesktopGoogleOAuth({
+        mode: 'LINK',
+        userId,
+        onStatus: (msg) => {
+          if (typeof showToast === 'function') showToast(msg, 'info');
+        },
+        onSuccess: (data) => {
+          window.postMessage({
+            type: 'GOOGLE_AUTH_SUCCESS',
+            mode: 'LINK',
+            email: data?.email || '',
+            name: data?.name || '',
+            sub: data?.sub || ''
+          }, '*');
+        },
+        onError: (err) => {
+          if (typeof showToast === 'function') {
+            showToast(err?.message || 'Unable to complete Google sign-in.', 'error');
+          }
+        }
+      });
+      if (handled) return;
+    }
+
     const origin = (window.location.origin && !window.location.origin.startsWith('file:') && !window.location.origin.startsWith('capacitor:'))
       ? window.location.origin
       : 'https://vidyaos-pink.vercel.app';

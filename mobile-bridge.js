@@ -542,11 +542,135 @@
     setTimeout(() => { if (toast.parentNode) toast.remove(); }, 6000);
   }
 
+  let activeDesktopOAuthStop = null;
+
+  /**
+   * Opens Google OAuth in the user's system default browser when running inside Tauri Desktop
+   * and polls /api/v1/auth/google/desktop-poll until completion.
+   * Returns true if handled via Tauri Desktop system browser, false if caller should use standard web flow.
+   */
+  async function launchDesktopGoogleOAuth({ mode = 'LOGIN', userId = '', onSuccess, onError, onStatus } = {}) {
+    if (!isTauriDesktop || !window.__TAURI__?.shell?.open) {
+      return false;
+    }
+
+    if (typeof activeDesktopOAuthStop === 'function') {
+      activeDesktopOAuthStop();
+      activeDesktopOAuthStop = null;
+    }
+
+    const desktopSession = (typeof crypto !== 'undefined' && crypto.randomUUID)
+      ? crypto.randomUUID()
+      : 'desk_' + Date.now() + '_' + Math.random().toString(36).slice(2, 10);
+
+    const apiBase = (window.API_BASE_URL || 'https://vidyaos-backend.onrender.com/api/v1').replace(/\/$/, '');
+    const origin = (window.location.origin && window.location.origin !== 'null' && !window.location.origin.startsWith('file:') && !window.location.origin.startsWith('capacitor:'))
+      ? window.location.origin
+      : 'https://vidyaos-pink.vercel.app';
+
+    if (typeof onStatus === 'function') {
+      onStatus('Opening Google Sign-In in your browser...');
+    }
+
+    try {
+      const qs = new URLSearchParams({
+        mode: String(mode || 'LOGIN'),
+        origin,
+        desktop_session: desktopSession
+      });
+      if (userId) qs.set('user_id', String(userId));
+
+      let urlRes = null;
+      if (typeof window.fetchApi === 'function') {
+        urlRes = await window.fetchApi(`/auth/google/url?${qs.toString()}`).catch(() => null);
+      } else {
+        const token = localStorage.getItem('vidyaos_token') || localStorage.getItem('token') || '';
+        const headers = token ? { Authorization: `Bearer ${token}` } : {};
+        urlRes = await fetch(`${apiBase}/auth/google/url?${qs.toString()}`, { headers }).then(r => r.json()).catch(() => null);
+      }
+
+      if (!urlRes || !urlRes.success || !urlRes.data?.url) {
+        throw new Error(urlRes?.message || 'Google OAuth is not configured on the server.');
+      }
+
+      await window.__TAURI__.shell.open(urlRes.data.url);
+
+      if (typeof onStatus === 'function') {
+        onStatus('Complete Google Sign-In in your browser...');
+      }
+
+      let stopped = false;
+      let pollCount = 0;
+      const maxPolls = 120; // 3 minutes at 1.5s interval
+      let timerId = null;
+
+      const stop = () => {
+        stopped = true;
+        if (timerId) {
+          clearTimeout(timerId);
+          timerId = null;
+        }
+      };
+      activeDesktopOAuthStop = stop;
+
+      const poll = async () => {
+        if (stopped) return;
+        pollCount += 1;
+        if (pollCount > maxPolls) {
+          stop();
+          if (typeof onError === 'function') {
+            onError(new Error('Google Sign-In timed out. Please try again.'));
+          }
+          return;
+        }
+
+        try {
+          const pollRes = await fetch(`${apiBase}/auth/google/desktop-poll?session=${encodeURIComponent(desktopSession)}`, {
+            cache: 'no-store'
+          }).then(r => r.json()).catch(() => null);
+
+          const st = pollRes?.data?.status;
+          if (st === 'success') {
+            stop();
+            if (typeof onSuccess === 'function') {
+              onSuccess(pollRes.data);
+            }
+            return;
+          }
+          if (st === 'error') {
+            stop();
+            if (typeof onError === 'function') {
+              onError(new Error(pollRes.data?.message || 'Google Sign-In failed.'));
+            }
+            return;
+          }
+        } catch (_) {
+          // Transient network glitch: keep polling
+        }
+
+        if (!stopped) {
+          timerId = setTimeout(poll, 1500);
+        }
+      };
+
+      timerId = setTimeout(poll, 1500);
+      return true;
+    } catch (err) {
+      if (typeof onError === 'function') {
+        onError(err);
+      } else {
+        throw err;
+      }
+      return true;
+    }
+  }
+
   // Export to window for in-app settings & UI interactions
   if (typeof window !== 'undefined') {
     window.VidyaOSMobileBridge = {
       checkForAppUpdates,
       showUpdateNotification,
+      launchDesktopGoogleOAuth,
       getCurrentVersion: () => window.VIDYAOS_APP_VERSION || '1.0.169',
       isDesktop: () => isTauriDesktop,
       GITHUB_VERSION_URL,

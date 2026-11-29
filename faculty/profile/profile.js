@@ -340,6 +340,26 @@
   async function handleGoogleLinkAction() {
     const user = (typeof getCurrentUser === 'function') ? getCurrentUser() : null;
     const userId = linkedFacultyUserId || user?.id || '';
+
+    if (window.VidyaOSMobileBridge?.launchDesktopGoogleOAuth) {
+      const handled = await window.VidyaOSMobileBridge.launchDesktopGoogleOAuth({
+        mode: 'LINK',
+        userId,
+        onStatus: (msg) => notify(msg, 'info'),
+        onSuccess: (data) => {
+          window.postMessage({
+            type: 'GOOGLE_AUTH_SUCCESS',
+            mode: 'LINK',
+            email: data?.email || '',
+            name: data?.name || '',
+            sub: data?.sub || ''
+          }, '*');
+        },
+        onError: (err) => notify(err?.message || 'Unable to complete Google sign-in.', 'error')
+      });
+      if (handled) return;
+    }
+
     const origin = (window.location.origin && !window.location.origin.startsWith('file:') && !window.location.origin.startsWith('capacitor:'))
       ? window.location.origin
       : 'https://vidyaos-pink.vercel.app';

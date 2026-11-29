@@ -222,8 +222,28 @@ async function initiateGoogleSignUp() {
     }
   }
 
-  // 2. Web browser flow (OAuth URL)
+  // 2. Web / Desktop browser flow (OAuth URL)
   try {
+    if (window.VidyaOSMobileBridge?.launchDesktopGoogleOAuth) {
+      const handled = await window.VidyaOSMobileBridge.launchDesktopGoogleOAuth({
+        mode: 'STUDENT_REGISTER',
+        onStatus: (msg) => {
+          if (typeof showToast === 'function') showToast(msg, 'info');
+        },
+        onSuccess: (data) => {
+          if (data?.email && typeof selectGoogleAccount === 'function') {
+            selectGoogleAccount(data.email, data.name || '', data.sub || '');
+          }
+        },
+        onError: (err) => {
+          if (typeof showToast === 'function') {
+            showToast(err?.message || 'Unable to complete Google sign-in.', 'error');
+          }
+        }
+      });
+      if (handled) return;
+    }
+
     const origin = (window.location.origin && window.location.origin !== 'null' && !window.location.origin.startsWith('file:') && !window.location.origin.startsWith('capacitor:'))
       ? window.location.origin
       : 'https://vidyaos-pink.vercel.app';
