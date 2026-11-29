@@ -560,10 +560,18 @@ async function loadGroupMetadata(groupId) {
     }
 
     if (aRes.status === 'fulfilled' && aRes.value?.success && Array.isArray(aRes.value.data)) {
-      S.assignments = aRes.value.data;
+      S.assignments = [...aRes.value.data].sort((a, b) => {
+        const ta = a.created_at ? new Date(a.created_at).getTime() : 0;
+        const tb = b.created_at ? new Date(b.created_at).getTime() : 0;
+        return (ta - tb) || (Number(a.id || 0) - Number(b.id || 0));
+      });
     }
     if (tRes.status === 'fulfilled' && tRes.value?.success && Array.isArray(tRes.value.data)) {
-      S.tests = tRes.value.data;
+      S.tests = [...tRes.value.data].sort((a, b) => {
+        const ta = a.created_at ? new Date(a.created_at).getTime() : 0;
+        const tb = b.created_at ? new Date(b.created_at).getTime() : 0;
+        return (ta - tb) || (Number(a.id || 0) - Number(b.id || 0));
+      });
       if (S.tests.length > 0 && !S.currentTestId) {
         S.currentTestId = S.tests[0].id;
       }
@@ -11538,7 +11546,10 @@ function hydrateAcademicSheetsFromGroup(forceRefresh = false) {
           ));
 
           const requireSingleTests = Array.isArray(S.tests) && S.tests.length > 0;
-          if (isStale || hasBrokenSingleTest || !parsed || !Array.isArray(parsed.sheets) || parsed.sheets.length < 4 || hasObsoleteGrade || hasBrokenBannerInGrid || (requireSingleTests && !hasSingleTests) || !hasStudentRow || !isTwoTier || !hasFiveCols) {
+          const cachedSingleCount = Array.isArray(parsed?.sheets) ? parsed.sheets.filter(s => s.type === 'single-test').length : 0;
+          const testCountChanged = requireSingleTests && (cachedSingleCount !== S.tests.length);
+          const evalHasUnlinkedZero = s0 && !getCell(s0, 3, 6)?.f && (Number(getCell(s0, 3, 6)?.v || 0) === 0);
+          if (isStale || testCountChanged || evalHasUnlinkedZero || hasBrokenSingleTest || !parsed || !Array.isArray(parsed.sheets) || parsed.sheets.length < 4 || hasObsoleteGrade || hasBrokenBannerInGrid || (requireSingleTests && !hasSingleTests) || !hasStudentRow || !isTwoTier || !hasFiveCols) {
             localStorage.removeItem(key);
           } else {
             // Auto-heal single-test and other sheet headers if any subtle attribute was missing
