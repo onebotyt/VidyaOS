@@ -1212,10 +1212,10 @@
   // ══════════════════════════════════════════════════════════════
   window.cwHandleCancel = function () {
     if (state.groupId) {
-      window.location.href = `/faculty/group-detail/?id=${state.groupId}&tab=classwork#classwork`;
+      window.location.href = `/faculty/group-detail/index.html?id=${state.groupId}&tab=classwork#classwork`;
     } else if (state.registerId) {
       const tab = state.type === 'test' ? 'marks' : 'assignments';
-      window.location.href = `/faculty/registers.html?register=${state.registerId}&tab=${tab}`;
+      window.location.href = `/faculty/registers/index.html?register=${state.registerId}&tab=${tab}`;
     } else {
       window.history.back();
     }
@@ -1299,9 +1299,9 @@
         showToast('Class Test scheduled & marksheet generated');
         setTimeout(() => {
           if (state.groupId) {
-            window.location.href = `/faculty/group-detail/?id=${state.groupId}&tab=classwork#classwork`;
+            window.location.href = `/faculty/group-detail/index.html?id=${state.groupId}&tab=classwork#classwork`;
           } else {
-            window.location.href = `/faculty/registers.html?tab=marks`;
+            window.location.href = `/faculty/registers/index.html?tab=marks`;
           }
         }, 700);
 
@@ -1330,9 +1330,9 @@
         showToast('Final documents request published successfully');
         setTimeout(() => {
           if (state.groupId) {
-            window.location.href = `/faculty/group-detail/?id=${state.groupId}&tab=classwork#classwork`;
+            window.location.href = `/faculty/group-detail/index.html?id=${state.groupId}&tab=classwork#classwork`;
           } else {
-            window.location.href = `/faculty/registers.html?tab=assignments`;
+            window.location.href = `/faculty/registers/index.html?tab=assignments`;
           }
         }, 700);
 
@@ -1362,9 +1362,9 @@
         showToast(`${state.type === 'lab' ? 'Lab practical' : 'Assignment'} published successfully`);
         setTimeout(() => {
           if (state.groupId) {
-            window.location.href = `/faculty/group-detail/?id=${state.groupId}&tab=classwork#classwork`;
+            window.location.href = `/faculty/group-detail/index.html?id=${state.groupId}&tab=classwork#classwork`;
           } else {
-            window.location.href = `/faculty/registers.html?tab=assignments`;
+            window.location.href = `/faculty/registers/index.html?tab=assignments`;
           }
         }, 700);
       }

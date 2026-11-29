@@ -288,7 +288,7 @@
 
   function promptAddWorkToUnit(uKey) {
     if (window.S && window.S.groupId) {
-      window.location.href = `/faculty/classwork/create.html?type=assignment&group=${encodeURIComponent(window.S.groupId)}&unit=${encodeURIComponent(uKey)}`;
+      window.location.href = `/faculty/classwork/create/index.html?type=assignment&group=${encodeURIComponent(window.S.groupId)}&unit=${encodeURIComponent(uKey)}`;
       return;
     }
     openCreateAssignmentModal();
@@ -1122,7 +1122,7 @@
   // Assignment Creation
   function openCreateAssignmentModal() {
     if (window.S && window.S.groupId) {
-      window.location.href = `/faculty/classwork/create.html?type=assignment&group=${encodeURIComponent(window.S.groupId)}`;
+      window.location.href = `/faculty/classwork/create/index.html?type=assignment&group=${encodeURIComponent(window.S.groupId)}`;
       return;
     }
     populateUnitDropdowns('', 'assign-unit');
@@ -1174,7 +1174,7 @@
   // Practical Creation
   function openCreatePracticalModal() {
     if (window.S && window.S.groupId) {
-      window.location.href = `/faculty/classwork/create.html?type=lab&group=${encodeURIComponent(window.S.groupId)}`;
+      window.location.href = `/faculty/classwork/create/index.html?type=lab&group=${encodeURIComponent(window.S.groupId)}`;
       return;
     }
     if (ById('practical-title')) ById('practical-title').value = '';
@@ -1363,7 +1363,7 @@
 
   function openScheduleTestModal() {
     if (window.S && window.S.groupId) {
-      window.location.href = `/faculty/classwork/create.html?type=test&group=${encodeURIComponent(window.S.groupId)}`;
+      window.location.href = `/faculty/classwork/create/index.html?type=test&group=${encodeURIComponent(window.S.groupId)}`;
       return;
     }
     populateUnitDropdowns('', 'test-unit');
