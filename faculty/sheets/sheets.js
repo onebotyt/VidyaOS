@@ -11678,7 +11678,7 @@ function hydrateAcademicSheetsFromGroup(forceRefresh = false) {
   // ══════════════════════════════════════════════════════════════
   // SHEET 2: Combined Unit Tests (exact count from classroom tests)
   // ══════════════════════════════════════════════════════════════
-  const testCount = (Array.isArray(S.tests) && S.tests.length > 0) ? Math.min(S.tests.length, 10) : 1;
+  const testCount = (Array.isArray(S.tests) && S.tests.length > 0) ? Math.min(S.tests.length, 10) : 10;
   const testTotalCol = 5 + testCount;
   const testSheet = createDefaultExcelSheet('Unit Tests - Consolidated', {
     type: 'tests',
@@ -11752,9 +11752,13 @@ function hydrateAcademicSheetsFromGroup(forceRefresh = false) {
   EXCEL_WB.sheets.push(testSheet);
 
   // ══════════════════════════════════════════════════════════════
-  // SHEETS 3..K: Single Unit Test Sheets (only for classroom tests)
+  // SHEETS 3..K: Single Unit Test Sheets (classroom tests, or UT1-UT3 sample when none exist)
   // ══════════════════════════════════════════════════════════════
-  const testsToGenerate = Array.isArray(S.tests) ? S.tests : [];
+  const testsToGenerate = (Array.isArray(S.tests) && S.tests.length > 0) ? S.tests : [
+    { id: 1, name: 'Unit Test 1', max_marks: 20 },
+    { id: 2, name: 'Unit Test 2', max_marks: 20 },
+    { id: 3, name: 'Unit Test 3', max_marks: 20 }
+  ];
 
   testsToGenerate.forEach((t, tIdx) => {
     const tNum = tIdx + 1;
@@ -12023,7 +12027,7 @@ function hydrateAcademicSheetsFromGroup(forceRefresh = false) {
   // ══════════════════════════════════════════════════════════════
   // SHEET 4: Coursework Assignments Marksheet (exact count from classroom)
   // ══════════════════════════════════════════════════════════════
-  const assignCount = (Array.isArray(S.assignments) && S.assignments.length > 0) ? Math.min(S.assignments.length, 10) : 1;
+  const assignCount = (Array.isArray(S.assignments) && S.assignments.length > 0) ? Math.min(S.assignments.length, 10) : 5;
   const assignTotalCol = 5 + assignCount;
   const assignDetailsCol = assignTotalCol + 1;
   const assignSheet = createDefaultExcelSheet('Assignments', {
