@@ -323,11 +323,14 @@
         <th colspan="${matrixCols.length}" style="background: var(--table-th-bg); color: var(--table-th-color); font-size: 0.75rem; letter-spacing: 0.06em; text-transform: uppercase; padding: 0.25rem; text-align: center;">
           DATES OF LECTURE — ${monthTitle}
         </th>
-        <th class="sticky-r-att-total" rowspan="${mainRowSpan}" style="background: var(--col-att-group-bg); color: var(--col-att-group-color); font-size: 0.68rem; font-weight: 800; letter-spacing: 0.02em; padding: 0.2rem 0.25rem; width: 60px; text-align: center;" title="Total Attended Classes">
-          TOTAL<br>ATTENDED
+        <th class="sticky-r-att-total" rowspan="${mainRowSpan}" style="background: var(--col-att-group-bg); color: var(--col-att-group-color); font-size: 0.66rem; font-weight: 800; padding: 0.2rem 0.15rem; width: 38px; text-align: center;" title="Total Attended Classes">
+          ATT
         </th>
-        <th class="sticky-r-abs-total" rowspan="${mainRowSpan}" style="background: var(--col-abs-group-bg); color: var(--col-abs-group-color); font-size: 0.68rem; font-weight: 800; letter-spacing: 0.02em; padding: 0.2rem 0.25rem; width: 56px; text-align: center;" title="Total Absent Classes">
-          TOTAL<br>ABSENT
+        <th class="sticky-r-abs-total" rowspan="${mainRowSpan}" style="background: var(--col-abs-group-bg); color: var(--col-abs-group-color); font-size: 0.66rem; font-weight: 800; padding: 0.2rem 0.15rem; width: 38px; text-align: center;" title="Total Absent Classes">
+          ABS
+        </th>
+        <th class="sticky-r-pct-total" rowspan="${mainRowSpan}" style="background: var(--table-sticky-bg, var(--bg-surface)); color: var(--text-main); font-size: 0.68rem; font-weight: 800; padding: 0.2rem 0.15rem; width: 44px; text-align: center;" title="Attendance Percentage">
+          %
         </th>
       </tr>
       <tr>
@@ -503,13 +506,23 @@
         }
       });
 
-      // Total Attended, Total Absent (Percentage removed per requirement)
+      // Compact Attended, Absent & Percentage columns
+      const attNum = st.total_attended != null ? Number(st.total_attended) : 0;
+      const absNum = st.total_absent != null ? Number(st.total_absent) : 0;
+      const totMarked = attNum + absNum;
+      const pctVal = (st.percentage != null && !isNaN(Number(st.percentage)))
+        ? Math.round(Number(st.percentage))
+        : (totMarked > 0 ? Math.round((attNum / totMarked) * 100) : 0);
+      const pctColor = (totMarked > 0 && pctVal < 75) ? 'var(--status-absent)' : 'var(--status-present)';
       const summaryHtml = `
-        <td class="sticky-r-att-total" style="font-weight: 800; color: var(--col-att-tt-color); background: var(--col-att-tt-bg); text-align: center; font-size: 0.8rem;">
-          ${st.total_attended != null ? st.total_attended : '0'}
+        <td class="sticky-r-att-total" style="font-weight: 800; color: var(--col-att-tt-color); background: var(--col-att-tt-bg); text-align: center; font-size: 0.76rem;">
+          ${attNum}
         </td>
-        <td class="sticky-r-abs-total" style="font-weight: 800; color: var(--col-abs-tt-color); background: var(--col-abs-tt-bg); text-align: center; font-size: 0.8rem;">
-          ${st.total_absent != null ? st.total_absent : '0'}
+        <td class="sticky-r-abs-total" style="font-weight: 800; color: var(--col-abs-tt-color); background: var(--col-abs-tt-bg); text-align: center; font-size: 0.76rem;">
+          ${absNum}
+        </td>
+        <td class="sticky-r-pct-total" style="font-weight: 800; color: ${pctColor}; text-align: center; font-size: 0.72rem;">
+          ${totMarked > 0 ? pctVal + '%' : '—'}
         </td>
       `;
 
@@ -620,11 +633,13 @@
       footP += `
         <td class="sticky-r-att-total" style="font-weight: 900; color: var(--col-att-tt-color); background: var(--col-att-tt-bg); text-align: center;">${totalMonthP}</td>
         <td class="sticky-r-abs-total" style="text-align: center; color: var(--text-muted);">—</td>
+        <td class="sticky-r-pct-total" style="text-align: center; color: var(--text-muted);">—</td>
       </tr>`;
 
       footA += `
         <td class="sticky-r-att-total" style="text-align: center; color: var(--text-muted);">—</td>
         <td class="sticky-r-abs-total" style="font-weight: 900; color: var(--col-abs-tt-color); background: var(--col-abs-tt-bg); text-align: center;">${totalMonthA}</td>
+        <td class="sticky-r-pct-total" style="text-align: center; color: var(--text-muted);">—</td>
       </tr>`;
 
       tfoot.innerHTML = footP + footA;

@@ -241,22 +241,25 @@ body[data-active-tab="register"] .classroom-body,
   padding: 0.22rem 0.5rem !important;
 }
 
-/* Sticky right clean summary columns (Total Attended, Total Absent) */
+/* Sticky right clean summary columns (Attended, Absent, Percent) */
 .register-table th.sticky-r-att-total,
 .register-table td.sticky-r-att-total,
 .register-table th.sticky-r-abs-total,
-.register-table td.sticky-r-abs-total {
+.register-table td.sticky-r-abs-total,
+.register-table th.sticky-r-pct-total,
+.register-table td.sticky-r-pct-total {
   position: sticky !important;
   z-index: 5 !important;
   text-align: center;
+  padding: 0.2rem 0.15rem !important;
 }
 
 .register-table th.sticky-r-att-total,
 .register-table td.sticky-r-att-total {
-  right: 56px !important;
-  width: 60px !important;
-  min-width: 56px !important;
-  max-width: 66px !important;
+  right: 82px !important;
+  width: 38px !important;
+  min-width: 38px !important;
+  max-width: 38px !important;
   background: var(--col-att-group-bg) !important;
   color: var(--col-att-group-color, var(--color-primary)) !important;
   border-left: 2px solid var(--border-color) !important;
@@ -266,12 +269,23 @@ body[data-active-tab="register"] .classroom-body,
 
 .register-table th.sticky-r-abs-total,
 .register-table td.sticky-r-abs-total {
-  right: 0 !important;
-  width: 56px !important;
-  min-width: 52px !important;
-  max-width: 60px !important;
+  right: 44px !important;
+  width: 38px !important;
+  min-width: 38px !important;
+  max-width: 38px !important;
   background: var(--col-abs-group-bg) !important;
   color: var(--col-abs-group-color, var(--status-absent)) !important;
+  border-right: 1px solid var(--border-color) !important;
+  font-weight: 800 !important;
+}
+
+.register-table th.sticky-r-pct-total,
+.register-table td.sticky-r-pct-total {
+  right: 0 !important;
+  width: 44px !important;
+  min-width: 44px !important;
+  max-width: 44px !important;
+  background: var(--table-sticky-bg, var(--bg-surface)) !important;
   border-right: 1px solid var(--border-color) !important;
   font-weight: 800 !important;
 }
@@ -2433,7 +2447,7 @@ body[data-active-tab="register"] .classroom-body,
   .matrix-toolbar, .rollcall-modal-card, .modal-backdrop,
   .matrix-bulk-bar, #matrix-bulk-bar,
   .sticky-col-0, #matrix-check-all, .matrix-student-chk,
-  .sticky-r-att-total, .sticky-r-abs-total,
+  .sticky-r-att-total, .sticky-r-abs-total, .sticky-r-pct-total,
   .btn-manage-holidays, .today-marker-pill, .btn, button,
   .gc-action-pill, #class-reg-scope-switcher, #reg-subject-switcher {
     display: none !important;
