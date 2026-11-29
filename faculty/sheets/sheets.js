@@ -5898,6 +5898,94 @@ function evalTokens(expr, sheet, evaluatingCells) {
         }
         return sum;
       }
+      case 'LARGE': {
+        if (args.length < 2) return 0;
+        const vals = resolveArgumentsToValues([args[0]], sheet, evaluatingCells)
+          .map(v => Number(v))
+          .filter(v => !isNaN(v))
+          .sort((a, b) => b - a);
+        const k = parseInt(evalTokens(args[1], sheet, evaluatingCells), 10);
+        if (!k || k < 1 || k > vals.length) return 0;
+        return vals[k - 1];
+      }
+      case 'MATCH': {
+        if (args.length < 2) return '#N/A';
+        const lookupRaw = evalTokens(args[0], sheet, evaluatingCells);
+        const target = resolveRangeTarget(args[1], sheet);
+        if (!target) return '#REF!';
+        const { targetSheet, range } = target;
+        const matchType = args.length >= 3 ? (Number(evalTokens(args[2], sheet, evaluatingCells)) || 0) : 1;
+        const norm = (val) => String(val ?? '').trim().toLowerCase();
+        const lookupStr = norm(lookupRaw);
+        const lookupNum = Number(lookupRaw);
+        const isLookupNum = lookupStr !== '' && !isNaN(lookupNum);
+
+        let idx = 0;
+        for (let r = range.r1; r <= range.r2; r++) {
+          for (let c = range.c1; c <= range.c2; c++) {
+            idx++;
+            const cellVal = getCellValueResolved(targetSheet, r, c, evaluatingCells);
+            const cellStr = norm(cellVal);
+            if (matchType === 0) {
+              if (cellStr === lookupStr) return idx;
+              if (isLookupNum && cellStr !== '' && !isNaN(Number(cellVal)) && Number(cellVal) === lookupNum) {
+                return idx;
+              }
+            } else if (cellStr === lookupStr) {
+              return idx;
+            }
+          }
+        }
+        return '#N/A';
+      }
+      case 'INDEX': {
+        if (args.length < 2) return '#VALUE!';
+        const target = resolveRangeTarget(args[0], sheet);
+        if (!target) return '#REF!';
+        const { targetSheet, range } = target;
+        const rowNumVal = evalTokens(args[1], sheet, evaluatingCells);
+        if (String(rowNumVal).startsWith('#')) return rowNumVal;
+        const rowIdx = parseInt(rowNumVal, 10);
+        if (!rowIdx || rowIdx < 1) return '#REF!';
+        const colIdx = args.length >= 3 ? (parseInt(evalTokens(args[2], sheet, evaluatingCells), 10) || 1) : 1;
+        const targetR = range.r1 + rowIdx - 1;
+        const targetC = range.c1 + colIdx - 1;
+        if (targetR > range.r2 || targetC > range.c2) return '#REF!';
+        return getCellValueResolved(targetSheet, targetR, targetC, evaluatingCells);
+      }
+      case 'VLOOKUP': {
+        if (args.length < 3) return '#VALUE!';
+        const lookupRaw = evalTokens(args[0], sheet, evaluatingCells);
+        const target = resolveRangeTarget(args[1], sheet);
+        if (!target) return '#REF!';
+        const { targetSheet, range } = target;
+        const colIndex = parseInt(evalTokens(args[2], sheet, evaluatingCells), 10);
+        if (!colIndex || colIndex < 1 || range.c1 + colIndex - 1 > range.c2) return '#REF!';
+        const norm = (val) => String(val ?? '').trim().toLowerCase();
+        const lookupStr = norm(lookupRaw);
+        const lookupNum = Number(lookupRaw);
+        const isLookupNum = lookupStr !== '' && !isNaN(lookupNum);
+
+        for (let r = range.r1; r <= range.r2; r++) {
+          const keyVal = getCellValueResolved(targetSheet, r, range.c1, evaluatingCells);
+          const keyStr = norm(keyVal);
+          if (keyStr === lookupStr || (isLookupNum && keyStr !== '' && !isNaN(Number(keyVal)) && Number(keyVal) === lookupNum)) {
+            return getCellValueResolved(targetSheet, r, range.c1 + colIndex - 1, evaluatingCells);
+          }
+        }
+        return '#N/A';
+      }
+      case 'IFERROR': {
+        if (args.length < 2) return '#VALUE!';
+        const val = evalTokens(args[0], sheet, evaluatingCells);
+        if (typeof val === 'string' && (val.startsWith('#') || val === 'NaN')) {
+          return evalTokens(args[1], sheet, evaluatingCells);
+        }
+        if (typeof val === 'number' && isNaN(val)) {
+          return evalTokens(args[1], sheet, evaluatingCells);
+        }
+        return val;
+      }
       default:
         break;
     }
@@ -5948,20 +6036,42 @@ function resolveArgumentsToValues(args, sheet, evaluatingCells) {
   return vals;
 }
 
+function resolveRangeTarget(rangeStr, defaultSheet) {
+  if (!rangeStr) return null;
+  let str = String(rangeStr).trim();
+  let targetSheet = defaultSheet;
+  const bangIdx = str.indexOf('!');
+  if (bangIdx !== -1) {
+    let sheetName = str.slice(0, bangIdx).trim();
+    if ((sheetName.startsWith("'") && sheetName.endsWith("'")) || (sheetName.startsWith('"') && sheetName.endsWith('"'))) {
+      sheetName = sheetName.slice(1, -1);
+    }
+    const found = (EXCEL_WB.sheets || []).find(s => s.name && s.name.trim().toLowerCase() === sheetName.trim().toLowerCase());
+    if (!found) return null;
+    targetSheet = found;
+    str = str.slice(bangIdx + 1).trim();
+  }
+  const range = parseRangeRef(str);
+  if (!range) return null;
+  return { targetSheet, range };
+}
+
 function resolveRangeToValues(rangeStr, sheet, evaluatingCells) {
-  const range = parseRangeRef(rangeStr);
-  if (!range) return [];
+  const target = resolveRangeTarget(rangeStr, sheet);
+  if (!target) return [];
+  const { targetSheet, range } = target;
   const vals = [];
   for (let r = range.r1; r <= range.r2; r++) {
     for (let c = range.c1; c <= range.c2; c++) {
-      vals.push(getCellValueResolved(sheet, r, c, evaluatingCells));
+      vals.push(getCellValueResolved(targetSheet, r, c, evaluatingCells));
     }
   }
   return vals;
 }
 
 function getCellValueResolved(sheet, r, c, evaluatingCells) {
-  const cellKey = `${r},${c}`;
+  const sheetKey = sheet?.id || sheet?.name || 'sheet';
+  const cellKey = `${sheetKey}:${r},${c}`;
   if (evaluatingCells.has(cellKey)) return '#CIRCULAR!';
   const cell = getCell(sheet, r, c);
   if (cell.f) {
@@ -6099,11 +6209,11 @@ function syncLinkedWorkbookSheets(forceAll = false) {
   };
 
   const findMatchingRow = (srcSheet, srcR, lookup, fallbackR) => {
-    const enroll = String(getCell(srcSheet, srcR, 3)?.v || '').trim();
     const roll = String(getCell(srcSheet, srcR, 1)?.v || '').trim();
+    const enroll = String(getCell(srcSheet, srcR, 3)?.v || '').trim();
     const name = String(getCell(srcSheet, srcR, 4)?.v || '').trim().toLowerCase();
-    if (enroll && enroll !== '—' && lookup.has(`e:${enroll}`)) return lookup.get(`e:${enroll}`);
     if (roll && lookup.has(`r:${roll}`)) return lookup.get(`r:${roll}`);
+    if (enroll && enroll !== '—' && lookup.has(`e:${enroll}`)) return lookup.get(`e:${enroll}`);
     if (name && lookup.has(`n:${name}`)) return lookup.get(`n:${name}`);
     return fallbackR;
   };
@@ -6301,11 +6411,15 @@ function mergeClassroomMarksIntoWorkbook() {
           const val = Number(sc.marks_obtained);
           const tr = findStudentRow(testsSheet, 2, stu);
           setIfEmptyOrZero(testsSheet, tr, 5 + i, val);
-          if (matchingSingle && Array.isArray(sc.question_scores)) {
+          if (matchingSingle) {
             const sr = findStudentRow(matchingSingle, 2, stu);
-            sc.question_scores.slice(0, 4).forEach((qVal, qIdx) => {
-              setIfEmptyOrZero(matchingSingle, sr, 5 + qIdx, Number(qVal));
-            });
+            if (Array.isArray(sc.question_scores) && sc.question_scores.length > 0) {
+              sc.question_scores.slice(0, 4).forEach((qVal, qIdx) => {
+                setIfEmptyOrZero(matchingSingle, sr, 5 + qIdx, Number(qVal));
+              });
+            } else {
+              setIfEmptyOrZero(matchingSingle, sr, 5, val);
+            }
           }
         }
       });
@@ -11653,13 +11767,27 @@ function hydrateAcademicSheetsFromGroup(forceRefresh = false) {
       vivaVoce = Number(preserved.vivaVoce);
     }
 
+    const linkedLastRow = Math.max(3, students.length + 2);
+    const linkedAssignTotalCol = colToLetter(5 + ((Array.isArray(S.assignments) && S.assignments.length > 0) ? Math.min(S.assignments.length, 10) : 5));
+    const linkedTestTotalCol = colToLetter(5 + ((Array.isArray(S.tests) && S.tests.length > 0) ? Math.min(S.tests.length, 10) : 10));
+
     setCell(evalSheet, r, 0, { raw: srNo, v: srNo, s: { align: 'center' } });
     setCell(evalSheet, r, 1, { raw: roll, v: roll, s: { bold: true, align: 'center' } });
     setCell(evalSheet, r, 2, { raw: regNo, v: regNo, s: { align: 'center' } });
     setCell(evalSheet, r, 3, { raw: enroll, v: enroll, s: { align: 'center' } });
     setCell(evalSheet, r, 4, { raw: name, v: name, s: { bold: true, align: 'left' } });
-    setCell(evalSheet, r, 5, { raw: assignAvg, v: assignAvg, s: { align: 'center' } });
-    setCell(evalSheet, r, 6, { raw: utAvg, v: utAvg, s: { align: 'center' } });
+    if (preserved.assignAvg !== undefined && preserved.assignAvg !== null && preserved.assignAvg !== '' && Number(preserved.assignAvg) !== 0) {
+      setCell(evalSheet, r, 5, { raw: assignAvg, v: assignAvg, s: { align: 'center' } });
+    } else {
+      const assignLinkFormula = `=IFERROR(INDEX(Assignments!$${linkedAssignTotalCol}$3:$${linkedAssignTotalCol}$${linkedLastRow}, MATCH(B${r + 1}, Assignments!$B$3:$B$${linkedLastRow}, 0)), 0)`;
+      setCell(evalSheet, r, 5, { raw: assignLinkFormula, f: assignLinkFormula, s: { align: 'center' } });
+    }
+    if (preserved.utAvg !== undefined && preserved.utAvg !== null && preserved.utAvg !== '' && Number(preserved.utAvg) !== 0) {
+      setCell(evalSheet, r, 6, { raw: utAvg, v: utAvg, s: { align: 'center' } });
+    } else {
+      const utLinkFormula = `=IFERROR(INDEX('Unit Tests - Consolidated'!$${linkedTestTotalCol}$3:$${linkedTestTotalCol}$${linkedLastRow}, MATCH(B${r + 1}, 'Unit Tests - Consolidated'!$B$3:$B$${linkedLastRow}, 0)), 0)`;
+      setCell(evalSheet, r, 6, { raw: utLinkFormula, f: utLinkFormula, s: { align: 'center' } });
+    }
     setCell(evalSheet, r, 7, { raw: attMarks, v: attMarks, s: { align: 'center' } });
     setCell(evalSheet, r, 8, { raw: probSkills, v: probSkills, s: { align: 'center' } });
 
@@ -11742,6 +11870,8 @@ function hydrateAcademicSheetsFromGroup(forceRefresh = false) {
     setCell(testSheet, r, 3, { raw: enroll, v: enroll, s: { align: 'center' } });
     setCell(testSheet, r, 4, { raw: name, v: name, s: { bold: true, align: 'left' } });
 
+    const testsToGenerateCount = (Array.isArray(S.tests) && S.tests.length > 0) ? S.tests.length : 3;
+    const utRowLast = Math.max(3, students.length + 2);
     for (let tIdx = 0; tIdx < testCount; tIdx++) {
       let mark = 0;
       if (preserved?.examScores?.[tIdx] !== undefined) {
@@ -11749,11 +11879,23 @@ function hydrateAcademicSheetsFromGroup(forceRefresh = false) {
       } else if (Array.isArray(stu.exam_scores) && stu.exam_scores[tIdx] !== undefined && stu.exam_scores[tIdx] !== '' && !isNaN(stu.exam_scores[tIdx])) {
         mark = Number(stu.exam_scores[tIdx]);
       }
-      setCell(testSheet, r, 5 + tIdx, { raw: mark, v: mark, s: { align: 'center' } });
+      if (tIdx < testsToGenerateCount && (!mark || Number(mark) === 0)) {
+        const utLink = `=IFERROR(INDEX(UT${tIdx + 1}!$J$3:$J$${utRowLast}, MATCH(B${r + 1}, UT${tIdx + 1}!$B$3:$B$${utRowLast}, 0)), 0)`;
+        setCell(testSheet, r, 5 + tIdx, { raw: utLink, f: utLink, s: { align: 'center' } });
+      } else {
+        setCell(testSheet, r, 5 + tIdx, { raw: mark, v: mark, s: { align: 'center' } });
+      }
     }
 
-    const avgEndCol = colToLetter(5 + Math.min(4, testCount) - 1);
-    const best4Formula = `=ROUND(AVERAGE(F${r + 1}:${avgEndCol}${r + 1}) * ${testScaleFactor}, 2)`;
+    let best4Formula;
+    if (testCount <= 4) {
+      const avgEndCol = colToLetter(5 + testCount - 1);
+      best4Formula = `=ROUND(AVERAGE(F${r + 1}:${avgEndCol}${r + 1}) * ${testScaleFactor}, 2)`;
+    } else {
+      const endTestCol = colToLetter(5 + testCount - 1);
+      const rng = `F${r + 1}:${endTestCol}${r + 1}`;
+      best4Formula = `=ROUND(((LARGE(${rng}, 1) + LARGE(${rng}, 2) + LARGE(${rng}, 3) + LARGE(${rng}, 4)) / 4) * ${testScaleFactor}, 2)`;
+    }
     setCell(testSheet, r, testTotalCol, { raw: best4Formula, f: best4Formula, s: { bold: true, align: 'center' } });
   });
 
