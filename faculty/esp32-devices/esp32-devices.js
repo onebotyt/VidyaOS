@@ -1558,10 +1558,12 @@ function getEsp32CloudEndpointBase() {
   return 'https://vidyaos-backend.onrender.com/api/v1/devices/esp32';
 }
 
-async function sendWebSerialCommand(port, cmdLine, expectedPrefix, timeoutMs = 4500) {
+async function sendWebSerialCommand(port, cmdLine, expectedPrefix, timeoutMs = 5000) {
   if (!port) throw new Error('No USB serial port selected.');
   if (!port.readable || !port.writable) {
     await port.open({ baudRate: 115200 });
+    try { await port.setSignals({ dataTerminalReady: false, requestToSend: false }); } catch (_) {}
+    await new Promise(r => setTimeout(r, 1200));
   }
   const encoder = new TextEncoder();
   const writer = port.writable.getWriter();
@@ -1618,8 +1620,7 @@ async function detectViaWebSerial() {
     activeUsbSerialPort = port;
     if (statusEl) statusEl.textContent = 'Handshaking with ESP32 on USB...';
 
-    const info = await sendWebSerialCommand(port, 'VIDYAOS_IDENTIFY', 'VIDYAOS_INFO:', 4500);
-    try { await port.close(); } catch (_) {}
+    const info = await sendWebSerialCommand(port, 'VIDYAOS_IDENTIFY', 'VIDYAOS_INFO:', 5000);
 
     const uidInput = document.getElementById('esp-uid-input');
     if (uidInput && info.uid && info.uid !== 'undefined') {
