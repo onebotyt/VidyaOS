@@ -821,22 +821,36 @@ function submitManualQrToken() {
 
 async function submitPresenceWithToken(qrToken) {
   try {
-    if (!currentActiveSession) {
+    let parsedToken = String(qrToken || '').trim();
+    let qrSessionId = null;
+    if (parsedToken.startsWith('{')) {
+      try {
+        const parsed = JSON.parse(parsedToken);
+        if (parsed && (parsed.token || parsed.qr_token)) {
+          parsedToken = String(parsed.token || parsed.qr_token).trim();
+          if (parsed.session_id) qrSessionId = parsed.session_id;
+        }
+      } catch (_) {}
+    }
+
+    let targetSessionId = qrSessionId || currentActiveSession?.id;
+    if (!targetSessionId) {
       const sessRes = await fetchApi('/attendance/sessions?state=OPEN');
       if (sessRes && sessRes.success && Array.isArray(sessRes.data) && sessRes.data.length > 0) {
         currentActiveSession = sessRes.data[0];
+        targetSessionId = currentActiveSession.id;
       }
     }
 
-    if (!currentActiveSession) {
+    if (!targetSessionId) {
       if (typeof showToast === 'function') showToast('No active attendance session currently open.', 'warning');
       else alert('No active attendance session currently open.');
       return;
     }
 
-    const res = await fetchApi(`/attendance/sessions/${currentActiveSession.id}/self-attendance`, {
+    const res = await fetchApi(`/attendance/sessions/${targetSessionId}/self-attendance`, {
       method: 'POST',
-      body: JSON.stringify({ method: 'QR', qr_token: qrToken })
+      body: JSON.stringify({ method: 'QR', qr_token: parsedToken })
     });
 
     if (res && res.success) {

@@ -217,7 +217,10 @@
         const subName = g.subject_name || g.name || 'Subject';
         const subCode = g.subject_code || 'CLASS';
         const teacher = g.teacher_name || g.created_by_name || 'Department Faculty';
-        const bannerUrl = g.theme_image || '/uploads/classroom-banners/banner_programming_1_c065d9.svg';
+        const rawBanner = g.theme_image || '/shared/assets/classroom-banners/banner_programming_1_c065d9.svg';
+        const bannerUrl = rawBanner.startsWith('/uploads/classroom-banners/')
+          ? rawBanner.replace('/uploads/classroom-banners/', '/shared/assets/classroom-banners/')
+          : rawBanner;
         const dept = g.department_name || g.department_code || 'IT Cohort';
 
         return `

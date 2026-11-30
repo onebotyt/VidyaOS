@@ -7,7 +7,7 @@
 .home-main-container {
   max-width: 1240px;
   margin: 0 auto;
-  padding: calc(64px + 1.15rem + var(--safe-area-inset-top, 0px)) 1rem calc(84px + env(safe-area-inset-bottom, 16px));
+  padding: calc(var(--student-nav-height, 60px) + 1.25rem + var(--safe-area-inset-top, env(safe-area-inset-top, 0px))) 1rem calc(84px + env(safe-area-inset-bottom, 16px));
   box-sizing: border-box;
   display: flex;
   flex-direction: column;
@@ -16,7 +16,11 @@
 
 @media (max-width: 768px) {
   .home-main-container {
-    padding-top: calc(56px + 0.9rem + var(--safe-area-inset-top, 0px));
+    padding-top: calc(58px + 1rem + var(--safe-area-inset-top, env(safe-area-inset-top, 0px)));
+  }
+
+  .is-native-shell .home-main-container {
+    padding-top: calc(58px + 1rem + var(--safe-area-inset-top, max(36px, env(safe-area-inset-top, 0px))));
   }
 }
 

@@ -68,25 +68,25 @@
   const THEME_KEYS = Object.keys(THEME_DEFS);
 
   const BANNER_POOL = [
-    '/uploads/classroom-banners/banner_commerce_2_c285dc.svg',
-    '/uploads/classroom-banners/banner_commerce_2_fe6da7.svg',
-    '/uploads/classroom-banners/banner_android_3_068a91.svg',
-    '/uploads/classroom-banners/banner_literature_4_ace95b.svg',
-    '/uploads/classroom-banners/banner_mathematics_5_0bb160.svg',
-    '/uploads/classroom-banners/banner_programming_1_c065d9.svg',
-    '/uploads/classroom-banners/banner_programming_3_0146f5.svg',
-    '/uploads/classroom-banners/banner_programming_4_dac80b.svg',
-    '/uploads/classroom-banners/banner_programming_5_bba507.svg',
-    '/uploads/classroom-banners/banner_programming_7_de3701.svg',
-    '/uploads/classroom-banners/banner_science_7_e015a5.svg',
-    '/uploads/classroom-banners/theme_android_fallback.svg',
-    '/uploads/classroom-banners/theme_commerce_fallback.svg',
-    '/uploads/classroom-banners/theme_literature_fallback.svg',
-    '/uploads/classroom-banners/theme_mathematics_fallback.svg',
-    '/uploads/classroom-banners/theme_programming_fallback.svg',
-    '/uploads/classroom-banners/theme_science_fallback.svg',
-    '/uploads/classroom-banners/theme_arts_fallback.svg',
-    '/uploads/classroom-banners/theme_general_campus_fallback.svg'
+    '/shared/assets/classroom-banners/banner_commerce_2_c285dc.svg',
+    '/shared/assets/classroom-banners/banner_commerce_2_fe6da7.svg',
+    '/shared/assets/classroom-banners/banner_android_3_068a91.svg',
+    '/shared/assets/classroom-banners/banner_literature_4_ace95b.svg',
+    '/shared/assets/classroom-banners/banner_mathematics_5_0bb160.svg',
+    '/shared/assets/classroom-banners/banner_programming_1_c065d9.svg',
+    '/shared/assets/classroom-banners/banner_programming_3_0146f5.svg',
+    '/shared/assets/classroom-banners/banner_programming_4_dac80b.svg',
+    '/shared/assets/classroom-banners/banner_programming_5_bba507.svg',
+    '/shared/assets/classroom-banners/banner_programming_7_de3701.svg',
+    '/shared/assets/classroom-banners/banner_science_7_e015a5.svg',
+    '/shared/assets/classroom-banners/theme_android_fallback.svg',
+    '/shared/assets/classroom-banners/theme_commerce_fallback.svg',
+    '/shared/assets/classroom-banners/theme_literature_fallback.svg',
+    '/shared/assets/classroom-banners/theme_mathematics_fallback.svg',
+    '/shared/assets/classroom-banners/theme_programming_fallback.svg',
+    '/shared/assets/classroom-banners/theme_science_fallback.svg',
+    '/shared/assets/classroom-banners/theme_arts_fallback.svg',
+    '/shared/assets/classroom-banners/theme_general_campus_fallback.svg'
   ];
 
   /**
@@ -135,6 +135,9 @@
 
   function resolveAssetUrl(url) {
     if (!url || typeof url !== 'string') return url;
+    if (url.startsWith('/uploads/classroom-banners/')) {
+      return url.replace('/uploads/classroom-banners/', '/shared/assets/classroom-banners/');
+    }
     if (url.startsWith('/uploads/') && typeof window !== 'undefined' && (window.VIDYAOS_IS_NATIVE || window.VIDYAOS_IS_DESKTOP || window.VIDYAOS_FORCE_NATIVE)) {
       const cloudBase = window.VIDYAOS_CLOUD_BACKEND || 'https://vidyaos-backend.onrender.com';
       return cloudBase + url;
@@ -148,9 +151,9 @@
    */
   function getBannerUrl(group = {}) {
     if (group && typeof group.theme_image === 'string' && group.theme_image.trim()) {
-      const img = group.theme_image.trim();
+      const img = resolveAssetUrl(group.theme_image.trim());
       if (BANNER_POOL.includes(img)) {
-        return resolveAssetUrl(img);
+        return img;
       }
     }
     const themeKey = resolveThemeKey(group);
@@ -159,7 +162,7 @@
       const idSeed = Math.abs(parseInt(group.id || 1, 10)) || 0;
       return resolveAssetUrl(matching[idSeed % matching.length]);
     }
-    return resolveAssetUrl(`/uploads/classroom-banners/theme_${themeKey}_fallback.svg`);
+    return resolveAssetUrl(`/shared/assets/classroom-banners/theme_${themeKey}_fallback.svg`);
   }
 
   /**
