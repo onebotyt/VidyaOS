@@ -7001,7 +7001,10 @@ function updateFormulaBarUI() {
 
   if (formulaInput && !EXCEL_WB.isEditing) {
     const cell = getCell(sheet, r, c);
-    if (cell.f && EXCEL_WB.plainEnglishMode && typeof translateExcelFormulaToPlainEnglish === 'function') {
+    const isAutoLinkFormula = Boolean(cell.f && /^=IFERROR\(\s*INDEX\(/i.test(cell.f));
+    if (isAutoLinkFormula) {
+      formulaInput.value = (cell.v !== undefined && cell.v !== null && cell.v !== '') ? String(cell.v) : '0';
+    } else if (cell.f && EXCEL_WB.plainEnglishMode && typeof translateExcelFormulaToPlainEnglish === 'function') {
       formulaInput.value = translateExcelFormulaToPlainEnglish(cell.f, sheet, r, c) || cell.f;
     } else {
       formulaInput.value = cell.f || (cell.raw !== undefined ? cell.raw : '');
@@ -7277,7 +7280,10 @@ function cancelFormulaInput() {
   const cell = getCell(sheet, r, c);
   const formulaInput = document.getElementById('excel-formula-input');
   if (formulaInput) {
-    if (cell.f && EXCEL_WB.plainEnglishMode && typeof translateExcelFormulaToPlainEnglish === 'function') {
+    const isAutoLinkFormula = Boolean(cell.f && /^=IFERROR\(\s*INDEX\(/i.test(cell.f));
+    if (isAutoLinkFormula) {
+      formulaInput.value = (cell.v !== undefined && cell.v !== null && cell.v !== '') ? String(cell.v) : '0';
+    } else if (cell.f && EXCEL_WB.plainEnglishMode && typeof translateExcelFormulaToPlainEnglish === 'function') {
       formulaInput.value = translateExcelFormulaToPlainEnglish(cell.f, sheet, r, c) || cell.f;
     } else {
       formulaInput.value = cell.f || (cell.raw !== undefined ? cell.raw : '');
