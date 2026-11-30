@@ -1966,6 +1966,7 @@ async function loadDeviceWifiNetworks(deviceId) {
       networks = res.data.networks || [];
       active_device = res.data.active_device || null;
     }
+    window._loadedWifiNetworks = networks;
 
     const wifiBadge = document.getElementById('badge-wifi-count');
     if (wifiBadge) wifiBadge.textContent = String(networks.length);
@@ -1995,6 +1996,8 @@ async function loadDeviceWifiNetworks(deviceId) {
       } else {
         cardList.innerHTML = networks.slice(0, 4).map(net => {
           const isDef = Boolean(net.is_default);
+          const isFb = Boolean(net.is_fallback);
+          const fbSec = net.fallback_timeout_sec || 10;
           const rssi = net.last_rssi != null ? net.last_rssi : -65;
           const bars = rssi > -60 ? 4 : rssi > -70 ? 3 : rssi > -80 ? 2 : 1;
 
@@ -2005,16 +2008,19 @@ async function loadDeviceWifiNetworks(deviceId) {
                 <div class="esp-wifi-item-meta">
                   <span class="wifi-security-badge" style="font-size:0.6rem; padding:0.1rem 0.3rem;">${escHtml(net.encryption_type || 'WPA2')} &bull; ${rssi} dBm</span>
                   ${isDef ? `<span class="esp-status-pill online" style="font-size:0.58rem; padding:0.05rem 0.3rem;">DEFAULT</span>` : ''}
+                  ${isFb ? `<span class="esp-status-pill offline" style="font-size:0.58rem; padding:0.05rem 0.3rem;">FALLBACK (${fbSec}s)</span>` : ''}
                 </div>
               </div>
-              <div style="display:inline-flex; align-items:center; gap:0.5rem;">
+              <div style="display:inline-flex; align-items:center; gap:0.35rem;">
                 <div class="esp-wifi-signal-bars" title="${rssi} dBm">
                   <span class="bar bar-1 ${bars >= 1 ? 'active' : ''}"></span>
                   <span class="bar bar-2 ${bars >= 2 ? 'active' : ''}"></span>
                   <span class="bar bar-3 ${bars >= 3 ? 'active' : ''}"></span>
                   <span class="bar bar-4 ${bars >= 4 ? 'active' : ''}"></span>
                 </div>
-                <button type="button" class="btn btn-secondary btn-sm" onclick="switchDeviceWifiTo(${net.id}, '${escHtml(net.ssid)}')" title="Connect/Switch to this network" style="padding:0.18rem 0.45rem; font-size:0.7rem;">Connect</button>
+                <button type="button" class="btn btn-secondary btn-sm" onclick="openEditWifiModal(${net.id})" title="Edit SSID, password or role" style="padding:0.18rem 0.42rem; font-size:0.68rem;">Edit</button>
+                <button type="button" class="btn btn-secondary btn-sm" onclick="switchDeviceWifiTo(${net.id}, '${escHtml(net.ssid)}')" title="Connect/Switch to this network" style="padding:0.18rem 0.42rem; font-size:0.68rem;">Connect</button>
+                <button type="button" class="btn btn-outline-danger btn-sm" onclick="deleteWifiNetwork(${net.id}, '${escHtml(net.ssid)}')" title="Remove Wi-Fi" style="padding:0.18rem 0.38rem; font-size:0.68rem;">&times;</button>
               </div>
             </div>
           `;
@@ -2262,23 +2268,63 @@ async function submitConnectScannedWifi(e) {
   }
 }
 
+let editingWifiId = null;
+
 function openAddWifiModal(asFallback = false) {
   if (!selectedDeviceId) {
     showToast('Please select an active ESP32 terminal first.', 'error');
     return;
   }
+  editingWifiId = null;
   document.getElementById('manual-wifi-ssid').value = '';
   document.getElementById('manual-wifi-password').value = '';
+  document.getElementById('manual-wifi-password').placeholder = 'Enter password';
   document.getElementById('manual-wifi-is-default').checked = !asFallback;
   const fbChk = document.getElementById('manual-wifi-is-fallback');
   const fbGroup = document.getElementById('manual-wifi-fallback-timeout-group');
   const fbTimeout = document.getElementById('manual-wifi-fallback-timeout');
   if (fbChk) fbChk.checked = Boolean(asFallback);
   if (fbGroup) fbGroup.style.display = asFallback ? 'block' : 'none';
-  if (fbTimeout) fbTimeout.value = fbTimeout.value || '10';
+  if (fbTimeout) fbTimeout.value = '10';
   document.getElementById('manual-wifi-switch-now').checked = !asFallback;
   const modal = document.getElementById('add-wifi-modal');
   if (modal) {
+    const titleEl = modal.querySelector('h2');
+    const submitEl = modal.querySelector('button[type="submit"]');
+    if (titleEl) titleEl.textContent = asFallback ? 'Configure Fallback Wi-Fi' : 'Add Wi-Fi Network';
+    if (submitEl) submitEl.textContent = asFallback ? 'Save Fallback Wi-Fi' : 'Save Wi-Fi Network';
+    modal.classList.add('open');
+    modal.style.display = 'flex';
+  }
+}
+
+function openEditWifiModal(wifiId) {
+  if (!selectedDeviceId) return;
+  const net = (window._loadedWifiNetworks || []).find(n => Number(n.id) === Number(wifiId));
+  if (!net) {
+    showToast('Wi-Fi entry not found.', 'error');
+    return;
+  }
+  editingWifiId = net.id;
+  document.getElementById('manual-wifi-ssid').value = net.ssid || '';
+  document.getElementById('manual-wifi-password').value = '';
+  document.getElementById('manual-wifi-password').placeholder = 'Leave blank to keep existing password';
+  const isDef = Boolean(net.is_default);
+  const isFb = Boolean(net.is_fallback);
+  document.getElementById('manual-wifi-is-default').checked = isDef;
+  const fbChk = document.getElementById('manual-wifi-is-fallback');
+  const fbGroup = document.getElementById('manual-wifi-fallback-timeout-group');
+  const fbTimeout = document.getElementById('manual-wifi-fallback-timeout');
+  if (fbChk) fbChk.checked = isFb;
+  if (fbGroup) fbGroup.style.display = isFb ? 'block' : 'none';
+  if (fbTimeout) fbTimeout.value = String(net.fallback_timeout_sec || 10);
+  document.getElementById('manual-wifi-switch-now').checked = false;
+  const modal = document.getElementById('add-wifi-modal');
+  if (modal) {
+    const titleEl = modal.querySelector('h2');
+    const submitEl = modal.querySelector('button[type="submit"]');
+    if (titleEl) titleEl.textContent = `Edit Wi-Fi: ${net.ssid}`;
+    if (submitEl) submitEl.textContent = 'Update Wi-Fi';
     modal.classList.add('open');
     modal.style.display = 'flex';
   }
@@ -2311,7 +2357,15 @@ async function submitAddWifiManual(e) {
   try {
     const res = await fetchApi(`/devices/hod/${selectedDeviceId}/wifi`, {
       method: 'POST',
-      body: JSON.stringify({ ssid, password, is_default: is_fallback ? false : is_default })
+      body: JSON.stringify({
+        edit_id: editingWifiId,
+        ssid,
+        password,
+        is_default: is_fallback ? false : is_default,
+        is_fallback,
+        fallback_timeout_sec,
+        switch_now
+      })
     });
 
     if (res && res.success) {
@@ -2831,6 +2885,7 @@ window.selectScannedWifi = selectScannedWifi;
 window.closeScanWifiModal = closeScanWifiModal;
 window.submitConnectScannedWifi = submitConnectScannedWifi;
 window.openAddWifiModal = openAddWifiModal;
+window.openEditWifiModal = openEditWifiModal;
 window.closeAddWifiModal = closeAddWifiModal;
 window.submitAddWifiManual = submitAddWifiManual;
 window.setWifiAsDefault = setWifiAsDefault;
