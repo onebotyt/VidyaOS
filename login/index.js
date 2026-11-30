@@ -40,6 +40,23 @@ function purgeAllStoredAuth() {
 (function checkExistingSession() {
   try {
     const params = new URLSearchParams(window.location.search);
+    if (params.get('google_session')) {
+      const gs = params.get('google_session');
+      (async () => {
+        try {
+          const pollRes = await fetchApi(`/auth/google/desktop-poll?session=${encodeURIComponent(gs)}`).catch(() => null);
+          const payload = pollRes?.data || {};
+          const token = payload.access_token || payload.tokens?.access_token;
+          const refreshToken = payload.refresh_token || payload.tokens?.refresh_token;
+          if (pollRes?.status === 'completed' && token && payload.user) {
+            setAuthSession(token, payload.user, refreshToken);
+            redirectAfterLogin(payload.user);
+            return;
+          }
+        } catch (_) {}
+      })();
+      return;
+    }
     if (sessionStorage.getItem('vidya_logged_out_flag') || params.has('reason') || params.has('logged_out')) {
       purgeAllStoredAuth();
       return;

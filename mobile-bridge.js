@@ -629,18 +629,18 @@
             cache: 'no-store'
           }).then(r => r.json()).catch(() => null);
 
-          const st = pollRes?.data?.status;
-          if (st === 'success') {
+          const st = pollRes?.status || pollRes?.data?.status;
+          if (st === 'completed' || st === 'success') {
             stop();
             if (typeof onSuccess === 'function') {
-              onSuccess(pollRes.data);
+              onSuccess(pollRes.data || {});
             }
             return;
           }
           if (st === 'error') {
             stop();
             if (typeof onError === 'function') {
-              onError(new Error(pollRes.data?.message || 'Google Sign-In failed.'));
+              onError(new Error(pollRes.message || pollRes.data?.message || 'Google Sign-In failed.'));
             }
             return;
           }

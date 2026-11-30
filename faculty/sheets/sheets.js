@@ -7146,8 +7146,11 @@ function startInlineEditing(r, c, initialChar = null) {
   editor.style.height = `${Math.max(tdRect.height / scale, 24)}px`;
 
   const cell = getCell(sheet, r, c);
-  let initialVal = cell.f || (cell.raw !== undefined ? cell.raw : '');
-  if (initialChar === null && cell.f && EXCEL_WB.plainEnglishMode && typeof translateExcelFormulaToPlainEnglish === 'function') {
+  const isAutoLinkFormula = Boolean(cell.f && /^=IFERROR\(\s*INDEX\(/i.test(cell.f));
+  let initialVal = isAutoLinkFormula
+    ? (cell.v !== undefined && cell.v !== null ? cell.v : '')
+    : (cell.f || (cell.raw !== undefined ? cell.raw : ''));
+  if (initialChar === null && cell.f && !isAutoLinkFormula && EXCEL_WB.plainEnglishMode && typeof translateExcelFormulaToPlainEnglish === 'function') {
     initialVal = translateExcelFormulaToPlainEnglish(cell.f, sheet, r, c) || initialVal;
   }
   editor.value = initialChar !== null ? initialChar : initialVal;
@@ -12431,6 +12434,121 @@ function autoFitSheetColumns(sheet, force = false) {
   }
 }
 
+async function syncWorkbookChangesToClassroom() {
+  if (!S.groupId || !EXCEL_WB || !Array.isArray(EXCEL_WB.sheets) || !Array.isArray(S.members) || !S.members.length) return;
+  if (typeof apiFetch !== 'function') return;
+
+  const findStudentInRoster = (sheet, r) => {
+    const enroll = String(getCell(sheet, r, 3)?.v || '').trim();
+    const roll = String(getCell(sheet, r, 1)?.v || '').trim();
+    const name = String(getCell(sheet, r, 4)?.v || '').trim().toLowerCase();
+    return S.members.find(m => {
+      const mEnroll = String(m.ubter_roll_no || m.official_enrollment_no || m.enrollment_no || '').trim();
+      const mRoll = String(m.class_roll_no || '').trim();
+      const mName = String(m.full_name || m.student_name || m.name || '').trim().toLowerCase();
+      if (roll && mRoll === roll) return true;
+      if (enroll && enroll !== '—' && mEnroll === enroll) return true;
+      if (name && mName === name) return true;
+      return false;
+    });
+  };
+
+  try {
+    // 1. Sync Tests (from active single-test or consolidated tests sheet)
+    const active = getActiveSheet();
+    const testsSheet = EXCEL_WB.sheets.find(s => s.type === 'tests');
+    const singleTests = EXCEL_WB.sheets.filter(s => s.type === 'single-test');
+
+    if (Array.isArray(S.tests) && S.tests.length > 0 && (active?.type === 'single-test' || active?.type === 'tests')) {
+      const testsToSync = active?.type === 'single-test'
+        ? S.tests.filter((t, idx) => String(t.id) === String(active.testId) || `UT${idx + 1}` === active.shortName || `UT${idx + 1}` === active.name)
+        : S.tests;
+
+      for (const t of testsToSync) {
+        const tIdx = S.tests.findIndex(x => String(x.id) === String(t.id));
+        if (tIdx === -1) continue;
+        const stSheet = singleTests.find(s => String(s.testId) === String(t.id)) || singleTests[tIdx];
+        const entries = [];
+
+        S.members.forEach((m, idx) => {
+          const sid = m.student_id || m.id;
+          if (!sid) return;
+
+          let total = null;
+          let qScores = null;
+
+          if (active?.type === 'tests' && testsSheet) {
+            for (let r = 2; r < (testsSheet.rowsCount || 50); r++) {
+              const matched = findStudentInRoster(testsSheet, r);
+              if (matched && (matched.student_id || matched.id) === sid) {
+                const v = Number(getCell(testsSheet, r, 5 + tIdx)?.v);
+                if (!isNaN(v)) total = Math.round(v * 100) / 100;
+                break;
+              }
+            }
+          } else if (stSheet) {
+            for (let r = 2; r < (stSheet.rowsCount || 50); r++) {
+              const matched = findStudentInRoster(stSheet, r);
+              if (matched && (matched.student_id || matched.id) === sid) {
+                const q1 = Number(getCell(stSheet, r, 5)?.v || 0);
+                const q2 = Number(getCell(stSheet, r, 6)?.v || 0);
+                const q3 = Number(getCell(stSheet, r, 7)?.v || 0);
+                const q4 = Number(getCell(stSheet, r, 8)?.v || 0);
+                qScores = [q1, q2, q3, q4];
+                const totCell = Number(getCell(stSheet, r, 9)?.v);
+                total = !isNaN(totCell) ? Math.round(totCell * 100) / 100 : Math.round((q1 + q2 + q3 + q4) * 100) / 100;
+                break;
+              }
+            }
+          }
+
+          if (total !== null) {
+            entries.push({
+              student_id: sid,
+              marks_obtained: total,
+              is_absent: false,
+              ...(qScores ? { question_scores: qScores } : {})
+            });
+          }
+        });
+
+        if (entries.length > 0) {
+          await apiFetch(`/teaching-groups/${S.groupId}/tests/${t.id}/scores`, {
+            method: 'POST',
+            body: JSON.stringify({ scores: entries })
+          }).catch(() => {});
+        }
+      }
+    }
+
+    // 2. Sync Assignments (when editing Assignments sheet)
+    const assignSheet = EXCEL_WB.sheets.find(s => s.type === 'assignments');
+    if (active?.type === 'assignments' && assignSheet && Array.isArray(S.assignments) && S.assignments.length > 0) {
+      for (let aIdx = 0; aIdx < Math.min(S.assignments.length, 5); aIdx++) {
+        const a = S.assignments[aIdx];
+        const entries = [];
+        for (let r = 2; r < (assignSheet.rowsCount || 50); r++) {
+          const matched = findStudentInRoster(assignSheet, r);
+          if (!matched) continue;
+          const sid = matched.student_id || matched.id;
+          const v = Number(getCell(assignSheet, r, 5 + aIdx)?.v);
+          if (sid && !isNaN(v)) {
+            entries.push({ student_id: sid, marks_obtained: Math.round(v * 100) / 100, is_absent: false });
+          }
+        }
+        if (entries.length > 0) {
+          await apiFetch(`/teaching-groups/${S.groupId}/assignments/${a.id}/scores`, {
+            method: 'POST',
+            body: JSON.stringify({ scores: entries })
+          }).catch(() => {});
+        }
+      }
+    }
+  } catch (err) {
+    console.warn('[Sheets] Bidirectional Classroom sync warning:', err?.message);
+  }
+}
+
 function saveActiveSheetData(showToast = false) {
   if (window.__vidyaosAutoSaveTimer) {
     clearTimeout(window.__vidyaosAutoSaveTimer);
@@ -12449,6 +12567,8 @@ function saveActiveSheetData(showToast = false) {
 
     const key = `vidyaos_excel_wb_${S.groupId || 'default'}`;
     localStorage.setItem(key, JSON.stringify(savePayload));
+
+    syncWorkbookChangesToClassroom();
 
     const timeStr = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
     if (syncText) syncText.textContent = `Auto-saved at ${timeStr}`;
