@@ -1356,6 +1356,22 @@ function renderCommandQueue(commands = []) {
   `).join('');
 }
 
+async function clearCommandQueue() {
+  const targetId = selectedDeviceId || (espOverviewData?.devices && espOverviewData.devices[0]?.id);
+  if (!targetId) return;
+  try {
+    const res = await fetchApi(`/devices/hod/${targetId}/commands`, { method: 'DELETE' });
+    if (res && res.success) {
+      showToast('Command queue cleared.', 'success');
+      await loadEsp32Overview();
+    } else {
+      showToast(res?.message || 'Failed to clear command queue.', 'error');
+    }
+  } catch (err) {
+    showToast('Error clearing command queue: ' + err.message, 'error');
+  }
+}
+
 // ─── Live Remote ESP32 System Logs (Over-The-Internet Cloud Feed) ───────────
 let remoteLogsPollingTimer = null;
 
@@ -2901,6 +2917,7 @@ window.submitOtaUpdate = submitOtaUpdate;
 window.setOledSimMode = setOledSimMode;
 window.loadDeviceRemoteLogs = loadDeviceRemoteLogs;
 window.clearDeviceRemoteLogs = clearDeviceRemoteLogs;
+window.clearCommandQueue = clearCommandQueue;
 window.populateEnrollStudentSelect = populateEnrollStudentSelect;
 window.onSelectEnrollStudent = onSelectEnrollStudent;
 window.focusBiometricEnrollmentSection = focusBiometricEnrollmentSection;
