@@ -9156,8 +9156,17 @@ function translateExcelFormulaToPlainEnglish(formulaStr, sheet, rowIdx, colIdx) 
   const headerCols = buildSheetHeaderAliases(sheet);
   let body = formulaStr.slice(1).trim();
 
-  // 1. Expand ranges like F4:I4 into individual column names joined by ", " (or " + " inside SUM)
-  body = body.replace(/(\$?)([A-Za-z]+)(\$?)([0-9]+):(\$?)([A-Za-z]+)(\$?)([0-9]+)/g, (m, _1, c1L, _2, r1S, _3, c2L, _4, r2S) => {
+  // 0. Friendly translation for cross-sheet INDEX/MATCH Roll-Number sync links
+  const crossLinkMatch = body.match(/^IFERROR\(\s*INDEX\(\s*(?:'([^']+)'|([A-Za-z0-9_]+))![^,]+,\s*MATCH\(\s*[^,]+,\s*(?:'[^']+'|[A-Za-z0-9_]+)![^,]+,\s*0\s*\)\s*\)\s*,\s*[^)]+\)$/i);
+  if (crossLinkMatch) {
+    const srcName = crossLinkMatch[1] || crossLinkMatch[2];
+    const targetName = (colIdx !== undefined && colIdx !== null) ? getColShortHeader(headerCols, colIdx) : '';
+    const desc = `Auto-linked from ${srcName} (by Roll No.)`;
+    return (targetName && targetName !== colToLetter(colIdx)) ? `${desc} = ${targetName}` : desc;
+  }
+
+  // 1. Expand ranges like F4:I4 into individual column names joined by ", " (skipping sheet-prefixed refs)
+  body = body.replace(/(?<![A-Za-z0-9_!])(\$?)([A-Za-z]+)(\$?)([0-9]+):(\$?)([A-Za-z]+)(\$?)([0-9]+)/g, (m, _1, c1L, _2, r1S, _3, c2L, _4, r2S) => {
     const c1 = letterToCol(c1L);
     const c2 = letterToCol(c2L);
     if (r1S === r2S && Math.abs(c2 - c1) <= 8) {
@@ -9170,8 +9179,8 @@ function translateExcelFormulaToPlainEnglish(formulaStr, sheet, rowIdx, colIdx) 
     return `${getColShortHeader(headerCols, c1)} to ${getColShortHeader(headerCols, c2)}`;
   });
 
-  // 2. Replace single cell refs like F4 with human column name
-  body = body.replace(/(\$?)([A-Za-z]+)(\$?)([0-9]+)/g, (m, _1, cL) => {
+  // 2. Replace single cell refs like F4 with human column name (never touch Sheet2! names before !)
+  body = body.replace(/(?<![A-Za-z0-9_!])(\$?)([A-Za-z]+)(\$?)([0-9]+)(?!\s*!)/g, (m, _1, cL) => {
     return getColShortHeader(headerCols, letterToCol(cL));
   });
 
