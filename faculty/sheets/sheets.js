@@ -6157,6 +6157,23 @@ function evalArithmetic(expr, sheet, evaluatingCells) {
     return e.slice(1, -1);
   }
 
+  // 0. Resolve any embedded Excel function calls (e.g. AVERAGE(F5:G5) * 1, LARGE(...) + LARGE(...))
+  let safety = 0;
+  while (/[A-Za-z_][A-Za-z0-9_]*\s*\([^()]*\)/.test(e) && safety < 25) {
+    safety++;
+    let replaced = false;
+    e = e.replace(/([A-Za-z_][A-Za-z0-9_]*)\s*\(([^()]*)\)/g, (fullCall) => {
+      replaced = true;
+      const resolved = evalTokens(fullCall, sheet, evaluatingCells);
+      const num = Number(resolved);
+      if (resolved !== '' && resolved !== null && resolved !== undefined && !isNaN(num)) {
+        return String(num);
+      }
+      return `"${String(resolved ?? '').replace(/"/g, '\\"')}"`;
+    });
+    if (!replaced) break;
+  }
+
   // 1. Replace cross-sheet references (e.g. DataSheet!A2 or 'DataSheet'!A2)
   e = e.replace(/(?:'([^']+)'|([A-Za-z0-9_]+))!\$?([A-Za-z]+)\$?([0-9]+)/g, (match, qName, uName, colLetters, rowNum) => {
     const targetSheetName = qName || uName;
