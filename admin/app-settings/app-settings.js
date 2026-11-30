@@ -199,20 +199,26 @@
     }
   }
 
-  async function executeLogout() {
-    const btn = document.getElementById('btn-confirm-logout');
-    if (btn) {
-      btn.disabled = true;
-      btn.textContent = 'Signing Out...';
+  function executeLogout() {
+    if (typeof window.logout === 'function') {
+      window.logout('user_logout');
+      return;
     }
     try {
-      if (typeof fetchApi === 'function') {
-        await fetchApi('/auth/logout', { method: 'POST' }).catch(() => null);
-      }
+      const token = localStorage.getItem('access_token') || localStorage.getItem('token') || '';
+      fetch('/api/v1/auth/logout', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          ...(token ? { Authorization: `Bearer ${token}` } : {})
+        },
+        keepalive: true,
+        credentials: 'include'
+      }).catch(() => {});
     } catch (_) { }
     localStorage.clear();
     sessionStorage.clear();
-    window.location.href = '/login/index.html';
+    window.location.replace('/login/index.html?reason=user_logout');
   }
 
   // Window exports
