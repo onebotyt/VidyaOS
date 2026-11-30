@@ -352,8 +352,141 @@
     }
   }
 
+  let homeQrMediaStream = null;
+
+  function openSelfAttendanceModal() {
+    const input = document.getElementById('self-pin');
+    if (input) input.value = '';
+    const modal = document.getElementById('self-attendance-modal');
+    if (modal) modal.style.display = 'flex';
+    setTimeout(() => input?.focus(), 150);
+  }
+
+  function closeSelfAttendanceModal() {
+    const modal = document.getElementById('self-attendance-modal');
+    if (modal) modal.style.display = 'none';
+  }
+
+  async function openCameraQrModal() {
+    const modal = document.getElementById('camera-qr-modal');
+    if (modal) modal.style.display = 'flex';
+    const video = document.getElementById('qr-video-feed');
+    const status = document.getElementById('qr-camera-status');
+
+    try {
+      if (navigator.mediaDevices && navigator.mediaDevices.getUserMedia) {
+        homeQrMediaStream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment' } });
+        if (video) {
+          video.srcObject = homeQrMediaStream;
+          video.play();
+        }
+        if (status) status.innerText = 'Camera active. Point at professor QR code.';
+        if ('BarcodeDetector' in window) {
+          const detector = new window.BarcodeDetector({ formats: ['qr_code'] });
+          const scanInterval = setInterval(async () => {
+            if (!homeQrMediaStream || !video || video.readyState < 2) return;
+            try {
+              const barcodes = await detector.detect(video);
+              if (barcodes.length > 0) {
+                clearInterval(scanInterval);
+                closeCameraQrModal();
+                submitHomeQrToken(barcodes[0].rawValue);
+              }
+            } catch (_) { }
+          }, 400);
+        }
+      } else {
+        if (status) status.innerText = 'Camera not supported on this browser/device.';
+      }
+    } catch (err) {
+      if (status) status.innerText = 'Camera permission denied. Please allow camera access.';
+    }
+  }
+
+  function closeCameraQrModal() {
+    const modal = document.getElementById('camera-qr-modal');
+    if (modal) modal.style.display = 'none';
+    if (homeQrMediaStream) {
+      homeQrMediaStream.getTracks().forEach(t => t.stop());
+      homeQrMediaStream = null;
+    }
+  }
+
+  async function submitHomeQrToken(rawQr) {
+    try {
+      let parsedToken = String(rawQr || '').trim();
+      let qrSessionId = null;
+      if (parsedToken.startsWith('{')) {
+        try {
+          const parsed = JSON.parse(parsedToken);
+          if (parsed && (parsed.token || parsed.qr_token)) {
+            parsedToken = String(parsed.token || parsed.qr_token).trim();
+            if (parsed.session_id) qrSessionId = parsed.session_id;
+          }
+        } catch (_) {}
+      }
+
+      let targetSessionId = qrSessionId;
+      if (!targetSessionId) {
+        const sessRes = await fetchApi('/attendance/sessions?state=OPEN');
+        if (sessRes && sessRes.success && Array.isArray(sessRes.data) && sessRes.data.length > 0) {
+          targetSessionId = sessRes.data[0].id;
+        }
+      }
+      if (!targetSessionId) {
+        if (typeof showToast === 'function') showToast('No active attendance session currently open.', 'warning');
+        return;
+      }
+
+      const res = await fetchApi(`/attendance/sessions/${targetSessionId}/self-attendance`, {
+        method: 'POST',
+        body: JSON.stringify({ method: 'QR', qr_token: parsedToken })
+      });
+      if (res && res.success && typeof showToast === 'function') {
+        showToast('Presence recorded! Awaiting professor approval.', 'success');
+      }
+    } catch (err) {
+      if (typeof showToast === 'function') showToast(err.message || 'Failed to submit QR attendance', 'danger');
+    }
+  }
+
+  document.getElementById('self-attendance-form')?.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const pin = document.getElementById('self-pin')?.value.trim() || '';
+    const btn = document.getElementById('submit-self-btn');
+    if (!/^\d{6}$/.test(pin)) {
+      if (typeof showToast === 'function') showToast('Please enter a valid 6-digit PIN.', 'warning');
+      return;
+    }
+    if (btn) btn.disabled = true;
+    try {
+      const sessRes = await fetchApi('/attendance/sessions?state=OPEN');
+      const activeSess = (sessRes && sessRes.success && Array.isArray(sessRes.data) && sessRes.data.length > 0) ? sessRes.data[0] : null;
+      if (!activeSess) {
+        if (typeof showToast === 'function') showToast('No active attendance session currently open.', 'warning');
+        return;
+      }
+      const res = await fetchApi(`/attendance/sessions/${activeSess.id}/self-attendance`, {
+        method: 'POST',
+        body: JSON.stringify({ method: 'PIN', pin })
+      });
+      if (res && res.success) {
+        if (typeof showToast === 'function') showToast('Attendance submitted! Awaiting professor approval.', 'success');
+        closeSelfAttendanceModal();
+      }
+    } catch (err) {
+      if (typeof showToast === 'function') showToast(err.message || 'Invalid or expired session PIN.', 'danger');
+    } finally {
+      if (btn) btn.disabled = false;
+    }
+  });
+
   window.toggleStudentFabMenu = toggleStudentFabMenu;
   window.openStudentJoinModal = openStudentJoinModal;
+  window.openSelfAttendanceModal = openSelfAttendanceModal;
+  window.closeSelfAttendanceModal = closeSelfAttendanceModal;
+  window.openCameraQrModal = openCameraQrModal;
+  window.closeCameraQrModal = closeCameraQrModal;
   window.closeJoinModal = closeJoinModal;
   window.handleStudentJoinSubmit = handleStudentJoinSubmit;
 })();

@@ -4,6 +4,12 @@
    100% Theme Token Compliant — Zero Hardcoded Colors
    ══════════════════════════════════════════════════════════════ */
 
+@media (min-width: 769px) {
+  body.student-home-page {
+    padding-left: var(--student-rail-width, 72px);
+  }
+}
+
 .home-main-container {
   max-width: 1240px;
   margin: 0 auto;
@@ -17,6 +23,12 @@
 @media (max-width: 768px) {
   .home-main-container {
     padding-top: calc(58px + 1rem + var(--safe-area-inset-top, env(safe-area-inset-top, 0px)));
+    padding-bottom: calc(104px + env(safe-area-inset-bottom, 16px));
+  }
+
+  .section-title-row {
+    flex-wrap: wrap;
+    gap: 0.5rem;
   }
 
   .is-native-shell .home-main-container {

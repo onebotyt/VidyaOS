@@ -785,11 +785,11 @@ async function openCameraQrModal() {
         }, 400);
       }
     } else {
-      if (status) status.innerText = 'Camera not supported. Enter token manually below.';
+      if (status) status.innerText = 'Camera not supported on this browser/device.';
     }
   } catch (err) {
     console.warn('Camera access denied:', err);
-    if (status) status.innerText = 'Camera permission denied. Paste token hash below.';
+    if (status) status.innerText = 'Camera permission denied. Please allow camera access.';
   }
 }
 
@@ -880,20 +880,30 @@ window.submitManualQrToken = submitManualQrToken;
 
 document.getElementById('self-attendance-form')?.addEventListener('submit', async (e) => {
   e.preventDefault();
-  if (!currentActiveSession) return;
-
-  const method = document.getElementById('self-method')?.value;
   const btn = document.getElementById('submit-self-btn');
+  const pin = document.getElementById('self-pin')?.value.trim() || '';
+  if (!/^\d{6}$/.test(pin)) {
+    if (typeof showToast === 'function') showToast('Please enter a valid 6-digit PIN.', 'warning');
+    return;
+  }
+
   if (btn) btn.disabled = true;
 
   try {
-    const payload = { method };
-    if (method === 'PIN') payload.pin = document.getElementById('self-pin')?.value.trim();
-    if (method === 'QR') payload.qr_token = document.getElementById('self-qr')?.value.trim();
+    if (!currentActiveSession) {
+      const sessRes = await fetchApi('/attendance/sessions?state=OPEN');
+      if (sessRes && sessRes.success && Array.isArray(sessRes.data) && sessRes.data.length > 0) {
+        currentActiveSession = sessRes.data[0];
+      }
+    }
+    if (!currentActiveSession) {
+      if (typeof showToast === 'function') showToast('No active attendance session currently open.', 'warning');
+      return;
+    }
 
     const res = await fetchApi(`/attendance/sessions/${currentActiveSession.id}/self-attendance`, {
       method: 'POST',
-      body: JSON.stringify(payload)
+      body: JSON.stringify({ method: 'PIN', pin })
     });
 
     if (res && res.success) {
@@ -903,6 +913,8 @@ document.getElementById('self-attendance-form')?.addEventListener('submit', asyn
       if (banner) banner.style.display = 'none';
     }
   } catch (err) {
+    if (typeof showToast === 'function') showToast(err.message || 'Invalid or expired session PIN.', 'danger');
+  } finally {
     if (btn) btn.disabled = false;
   }
 });
