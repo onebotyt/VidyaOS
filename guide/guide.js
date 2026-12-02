@@ -334,7 +334,7 @@
     const titleEl = document.getElementById('modal-guide-title');
     if (titleEl) titleEl.textContent = g.title;
 
-    // Probe if a recorded video file exists for this guide
+    // Probe if a recorded video file exists for this guide and auto-switch to it
     const videoBtn = document.getElementById('btn-mode-video');
     if (videoBtn) {
       videoBtn.style.display = 'none';
@@ -342,6 +342,7 @@
         .then(r => {
           if (r.ok && activeGuide && activeGuide.id === g.id) {
             videoBtn.style.display = 'inline-flex';
+            switchPlayerMode('video');
           }
         })
         .catch(() => {});
