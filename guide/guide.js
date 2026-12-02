@@ -298,6 +298,8 @@
   }
 
   let cachedHumanVoice = null;
+  let guideAudio = null;
+  let guideAudioId = null;
 
   function pickHumanVoice() {
     if (typeof window.speechSynthesis === 'undefined') return null;
@@ -323,7 +325,7 @@
     };
   }
 
-  function speakCurrentStep() {
+  function speakStepFallback() {
     if (!voiceEnabled || typeof window.speechSynthesis === 'undefined' || !activeGuide) return;
     try {
       window.speechSynthesis.cancel();
@@ -341,8 +343,40 @@
     } catch (_) {}
   }
 
+  function speakCurrentStep() {
+    if (!voiceEnabled || !activeGuide) return;
+    // Play pre-generated human neural MP3 voiceover once per guide
+    const audioUrl = `/shared/assets/guides/audio/${activeGuide.id}.mp3`;
+    if (guideAudio && guideAudioId === activeGuide.id && !guideAudio.paused) {
+      return;
+    }
+    stopVoice();
+    try {
+      guideAudioId = activeGuide.id;
+      guideAudio = new Audio(audioUrl);
+      guideAudio.onerror = () => {
+        guideAudio = null;
+        guideAudioId = null;
+        speakStepFallback();
+      };
+      guideAudio.play().catch(() => {
+        guideAudio = null;
+        guideAudioId = null;
+        speakStepFallback();
+      });
+    } catch (_) {
+      speakStepFallback();
+    }
+  }
+
   function stopVoice() {
     try {
+      if (guideAudio) {
+        guideAudio.pause();
+        guideAudio.currentTime = 0;
+        guideAudio = null;
+        guideAudioId = null;
+      }
       if (typeof window.speechSynthesis !== 'undefined') window.speechSynthesis.cancel();
     } catch (_) {}
   }
