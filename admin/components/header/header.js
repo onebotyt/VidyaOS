@@ -106,6 +106,14 @@
         </div>
 
         <div class="header-right">
+          <!-- Video Guide Help Button -->
+          <a href="/guide/index.html?role=admin" class="header-icon-btn" id="admin-header-guide-btn" title="Video & Step-by-Step Guide" aria-label="Video Guide">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <circle cx="12" cy="12" r="10"></circle>
+              <polygon points="10 8 16 12 10 16 10 8"></polygon>
+            </svg>
+          </a>
+
           <!-- Theme Toggle (Light / Dark) -->
           <button type="button" class="header-icon-btn header-theme-toggle" id="theme-toggle-btn" onclick="toggleDashboardTheme()" title="Toggle Dark/Light Mode" aria-label="Toggle Dark/Light Mode">
             <svg class="icon-theme" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">

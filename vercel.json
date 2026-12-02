@@ -35,6 +35,18 @@
       "destination": "/login/index.html"
     },
     {
+      "source": "/guide",
+      "destination": "/guide/index.html"
+    },
+    {
+      "source": "/guide/",
+      "destination": "/guide/index.html"
+    },
+    {
+      "source": "/guide.html",
+      "destination": "/guide/index.html"
+    },
+    {
       "source": "/register",
       "destination": "/login/register/index.html"
     },

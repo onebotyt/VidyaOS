@@ -100,6 +100,14 @@
             <span id="student-theme-icon">${getIcon('moon', { width: 17, height: 17 })}</span>
           </button>
 
+          <!-- Video Guide Help Button -->
+          <a href="/guide/index.html?role=student" class="gc-icon-btn" id="btn-student-guide" title="Video & Step-by-Step Guide" aria-label="Video Guide">
+            <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <circle cx="12" cy="12" r="10"></circle>
+              <polygon points="10 8 16 12 10 16 10 8"></polygon>
+            </svg>
+          </a>
+
           <!-- Settings Quick Link Button -->
           <a href="/student/settings/index.html" class="gc-icon-btn header-settings-btn" id="btn-student-settings" title="Settings & Account" aria-label="Settings">
             ${getIcon('settings', { width: 17, height: 17 })}

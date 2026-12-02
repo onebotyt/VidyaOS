@@ -320,6 +320,14 @@
             </svg>
           </button>
 
+          <!-- Video Guide Help Button -->
+          <a href="/guide/index.html?role=faculty" class="header-icon-btn" id="faculty-header-guide-btn" title="Video & Step-by-Step Guide" aria-label="Video Guide">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <circle cx="12" cy="12" r="10"></circle>
+              <polygon points="10 8 16 12 10 16 10 8"></polygon>
+            </svg>
+          </a>
+
           <!-- Faculty Settings Direct Icon -->
           <a href="/faculty/settings/index.html" class="header-icon-btn header-settings-btn" id="faculty-header-settings-btn" title="Settings & Account" aria-label="Settings">
             <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
