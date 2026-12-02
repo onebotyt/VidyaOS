@@ -297,6 +297,32 @@
     `).join('');
   }
 
+  let cachedHumanVoice = null;
+
+  function pickHumanVoice() {
+    if (typeof window.speechSynthesis === 'undefined') return null;
+    const voices = window.speechSynthesis.getVoices() || [];
+    if (!voices.length) return null;
+    const preferredPatterns = [
+      /natural/i,
+      /online.*(aria|jenny|neerja|guy|sonia|libby|ryan)/i,
+      /google\s+(us|uk|indian)\s+english/i,
+      /google/i,
+      /(aria|jenny|neerja|samantha|karen|daniel|serena)/i
+    ];
+    for (const pat of preferredPatterns) {
+      const match = voices.find(v => /^en/i.test(v.lang) && pat.test(v.name));
+      if (match) return match;
+    }
+    return voices.find(v => /^en/i.test(v.lang)) || voices[0];
+  }
+
+  if (typeof window !== 'undefined' && typeof window.speechSynthesis !== 'undefined') {
+    window.speechSynthesis.onvoiceschanged = () => {
+      cachedHumanVoice = pickHumanVoice();
+    };
+  }
+
   function speakCurrentStep() {
     if (!voiceEnabled || typeof window.speechSynthesis === 'undefined' || !activeGuide) return;
     try {
@@ -304,7 +330,13 @@
       const step = activeGuide.steps[currentStep];
       if (!step) return;
       const utter = new SpeechSynthesisUtterance(`Step ${currentStep + 1}: ${step.title}. ${step.text}`);
-      utter.rate = 1.0;
+      const voice = cachedHumanVoice || pickHumanVoice();
+      if (voice) {
+        cachedHumanVoice = voice;
+        utter.voice = voice;
+      }
+      utter.rate = 0.96;
+      utter.pitch = 1.02;
       window.speechSynthesis.speak(utter);
     } catch (_) {}
   }
